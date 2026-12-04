@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fliqlo — Split-Flap Clock & Focus Timer</title>
+  <meta name="description" content="Split-flap clock with a focus timer, stopwatch, and offline lo-fi." />
+  <meta name="theme-color" content="#0a0a0c" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Roboto+Condensed:wght@700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind (for utility classes used in the HUD / controls) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {}
+      }
+    }
+  </script>
+
+  <!-- Fliqlo custom styles -->
+  <link rel="stylesheet" href="fliqlo.css" />
+
+  <style>
+    /* Ensure full viewport and no scrollbars */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0a0a0c;
+    }
+    #fliqlo-root {
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="fliqlo-root">
+
+    <!-- =====================================================================
+         FULL-VIEWPORT OVERSIZED SPLIT-FLAP STAGE
+         ===================================================================== -->
+    <main id="clock-stage" class="clock-stage">
+        <!-- Unit 1: Hours / Minutes -->
+        <div id="unit-1" class="flip-unit">
+            <div class="flap flap-top"><span>7</span></div>
+            <div class="flap flap-bottom"><span>7</span></div>
+            <div class="flap flap-top flap-flip-top"><span>7</span><div class="flap-shadow"></div></div>
+            <div class="flap flap-bottom flap-flip-bottom"><span>7</span><div class="flap-shadow"></div></div>
+            <div class="split-crease"></div>
+            <div id="ampm-badge" class="ampm-badge">PM</div>
+        </div>
+
+        <!-- Unit 2: Minutes / Seconds -->
+        <div id="unit-2" class="flip-unit">
+            <div class="flap flap-top"><span>51</span></div>
+            <div class="flap flap-bottom"><span>51</span></div>
+            <div class="flap flap-top flap-flip-top"><span>51</span><div class="flap-shadow"></div></div>
+            <div class="flap flap-bottom flap-flip-bottom"><span>51</span><div class="flap-shadow"></div></div>
+            <div class="split-crease"></div>
+            <div id="custom-note-badge" class="custom-note-badge hidden"></div>
+        </div>
+
+        <!-- Unit 3: Seconds (Hidden unless SEC is toggled on in Clock mode) -->
+        <div id="unit-3" class="flip-unit hidden">
+            <div class="flap flap-top"><span>00</span></div>
+            <div class="flap flap-bottom"><span>00</span></div>
+            <div class="flap flap-top flap-flip-top"><span>00</span><div class="flap-shadow"></div></div>
+            <div class="flap flap-bottom flap-flip-bottom"><span>00</span><div class="flap-shadow"></div></div>
+            <div class="split-crease"></div>
+        </div>
+    </main>
+
+    <!-- =====================================================================
+         CENTERED CONTEXT-AWARE CONTROLS & 3x4 THEME PICKER
+         ===================================================================== -->
+    <aside id="center-hud" class="center-hud" aria-label="Center Controls">
+
+        <!-- Floating 3x4 Split-Circle Theme Grid Popover + Classic Presets -->
+        <div id="theme-popover" class="theme-popover is-closed" role="dialog" aria-label="Theme Selector">
+            <div class="grid grid-cols-3 gap-x-8 gap-y-4 place-items-center">
+                <!-- Row 1 -->
+                <button class="swatch-btn" data-accent-select="silver" style="--swatch-color: #e2e4e8;" title="Classic Silver"></button>
+                <button class="swatch-btn" data-accent-select="mint" style="--swatch-color: #c8f7c5;" title="Mint Green"></button>
+                <button class="swatch-btn" data-accent-select="lavender" style="--swatch-color: #c7ceff;" title="Periwinkle Lavender"></button>
+
+                <!-- Row 2 -->
+                <button class="swatch-btn" data-accent-select="coral" style="--swatch-color: #ff9aa2;" title="Coral Pink"></button>
+                <button class="swatch-btn" data-accent-select="apricot" style="--swatch-color: #ffbe76;" title="Warm Peach"></button>
+                <button class="swatch-btn" data-accent-select="sky" style="--swatch-color: #bae1ff;" title="Sky Blue"></button>
+
+                <!-- Row 3 -->
+                <button class="swatch-btn active" data-accent-select="gold" style="--swatch-color: #ffd447;" title="Golden Yellow"></button>
+                <button class="swatch-btn" data-accent-select="orchid" style="--swatch-color: #f3d1f4;" title="Soft Lavender"></button>
+                <button class="swatch-btn" data-accent-select="seafoam" style="--swatch-color: #bffcc6;" title="Seafoam Teal"></button>
+
+                <!-- Row 4 -->
+                <button class="swatch-btn" data-accent-select="teal" style="--swatch-color: #76d7c4;" title="Deep Teal"></button>
+                <button class="swatch-btn" data-accent-select="rose" style="--swatch-color: #e899b8;" title="Rose Pink"></button>
+                <button class="swatch-btn" data-accent-select="taupe" style="--swatch-color: #c7b299;" title="Warm Sand"></button>
+            </div>
+
+            <!-- Classic Preset Pills -->
+            <div class="mt-3.5 pt-3 border-t border-current/15 flex items-center justify-center gap-2.5">
+                <button class="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide bg-black text-white border border-white/25 hover:scale-105 transition-transform" data-preset="oled" title="OLED Pitch Black">
+                    OLED
+                </button>
+                <button class="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide bg-[#1e293b] text-[#93c5fd] border border-white/20 hover:scale-105 transition-transform" data-preset="slate" title="Slate Dark">
+                    Slate
+                </button>
+                <button class="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide bg-[#eae4d8] text-[#1c1b19] border border-black/20 hover:scale-105 transition-transform" data-preset="paper" title="Warm Paper">
+                    Paper
+                </button>
+            </div>
+        </div>
+
+        <!-- PANEL A: CLOCK MODE CENTER CONTROLS -->
+        <div id="clock-control-panel" class="control-panel">
+            <!-- Row 1: Size Slider + 12/24 Pill -->
+            <div class="w-full flex items-center justify-between gap-4">
+                <input id="clock-scale-slider" type="range" min="0.72" max="1.05" step="0.02" value="1" class="hud-slider" title="Resize Clock">
+
+                <div class="flex items-center gap-1.5 text-[11px] font-extrabold tracking-tight">
+                    <span id="label-12" class="cursor-pointer transition-opacity">12</span>
+                    <button id="btn-format-toggle" class="format-pill" aria-label="Toggle 12 or 24 Hour Format">
+                        <span class="format-pill-knob"></span>
+                    </button>
+                    <span id="label-24" class="cursor-pointer opacity-55 transition-opacity">24</span>
+                </div>
+            </div>
+
+            <!-- Row 2: 2x4 Icon Grid matching Screenshot -->
+            <div class="w-full grid grid-cols-4 gap-x-4 gap-y-2.5 place-items-center">
+                <!-- Sound Click Toggle (M) -->
+                <button class="btn-sound-toggle dock-icon-btn dock-tooltip" data-tip="Flip Sound (M)">
+                    <svg class="icon-sound-off w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+                        <line x1="22" y1="9" x2="16" y2="15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
+                        <line x1="16" y1="9" x2="22" y2="15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
+                    </svg>
+                    <svg class="icon-sound-on w-4 h-4 hidden" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+                    </svg>
+                </button>
+
+                <!-- Fountain Pen: Desk Label -->
+                <button id="btn-note" class="dock-icon-btn dock-tooltip" data-tip="Desk Label">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 19l7-7 3 3-7 7-3-3z"></path>
+                        <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
+                        <path d="M2 2l7.586 7.586"></path>
+                    </svg>
+                </button>
+
+                <!-- 'N' Minimal Clean Mode -->
+                <button id="btn-minimal" class="dock-icon-btn dock-tooltip font-serif font-black text-base" data-tip="Minimal Mode">
+                    N
+                </button>
+
+                <!-- Themes Popover Toggle (T) -->
+                <button class="btn-themes-open dock-icon-btn dock-tooltip" data-tip="Themes (T)">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.2-.64-1.67-.08-.1-.13-.21-.13-.33 0-.28.22-.5.5-.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 8 6.5 8 8 8.67 8 9.5 7.33 11 6.5 11zm3-4C8.67 7 8 6.33 8 5.5S8.67 4 9.5 4s1.5.67 1.5 1.5S10.33 7 9.5 7zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 4 14.5 4s1.5.67 1.5 1.5S15.33 7 14.5 7zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 8 17.5 8s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>
+                    </svg>
+                </button>
+
+                <!-- '?' Shortcuts Help -->
+                <button id="btn-help" class="dock-icon-btn dock-tooltip font-bold text-sm" data-tip="Shortcuts">
+                    ?
+                </button>
+
+                <!-- 'SEC' Toggle -->
+                <button id="btn-sec" class="dock-icon-btn dock-tooltip text-[11px] font-extrabold tracking-tight" data-tip="Seconds (S)">
+                    SEC
+                </button>
+
+                <!-- Lo-Fi Music Mini-Player Toggle -->
+                <button class="btn-lofi-toggle dock-icon-btn dock-tooltip" data-tip="Lo-Fi Music">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 18V5l12-2v13"></path>
+                        <circle cx="6" cy="18" r="3" fill="currentColor"></circle>
+                        <circle cx="18" cy="16" r="3" fill="currentColor"></circle>
+                    </svg>
+                </button>
+
+                <!-- Fullscreen Toggle (F) -->
+                <button class="btn-fullscreen-toggle dock-icon-btn dock-tooltip" data-tip="Fullscreen (F)">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- PANEL B: COUNTDOWN TIMER CENTER CONTROLS (Matches Screenshot 195803 & 195820) -->
+        <div id="timer-control-panel" class="control-panel hidden">
+            <!-- Play/Pause & Reset -->
+            <div class="flex items-center justify-center gap-6">
+                <button id="btn-timer-play" class="dock-icon-btn dock-tooltip" data-tip="Start / Pause (Space)">
+                    <svg id="icon-timer-play" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                    <svg id="icon-timer-pause" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="6" y="4" width="4" height="16"></rect>
+                        <rect x="14" y="4" width="4" height="16"></rect>
+                    </svg>
+                </button>
+
+                <button id="btn-timer-reset" class="dock-icon-btn dock-tooltip" data-tip="Reset Timer (R)">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                        <path d="M3 3v5h5"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Duration Slider with 01 / 15 / 30 / 45 / 60 Labels -->
+            <div class="flex flex-col items-center gap-1.5">
+                <div class="w-[196px] flex items-center justify-between text-[10px] font-extrabold tracking-tight">
+                    <span class="timer-preset-lbl opacity-65 cursor-pointer" data-mins="1">01</span>
+                    <span class="timer-preset-lbl opacity-100 cursor-pointer" data-mins="15">15</span>
+                    <span class="timer-preset-lbl opacity-65 cursor-pointer" data-mins="30">30</span>
+                    <span class="timer-preset-lbl opacity-65 cursor-pointer" data-mins="45">45</span>
+                    <span class="timer-preset-lbl opacity-65 cursor-pointer" data-mins="60">60</span>
+                </div>
+                <input id="timer-duration-slider" type="range" min="1" max="60" step="1" value="15" class="hud-slider is-wide" title="Set Timer Minutes">
+            </div>
+
+            <!-- Card Scale Slider -->
+            <input id="timer-scale-slider" type="range" min="0.72" max="1.05" step="0.02" value="1" class="hud-slider is-wide" title="Resize Clock">
+
+            <!-- Icon Row: Sound | Themes | Lo-Fi Music | Fullscreen -->
+            <div class="w-full flex items-center justify-center gap-5 pt-0.5">
+                <button class="btn-sound-toggle dock-icon-btn dock-tooltip" data-tip="Flip Sound (M)">
+                    <svg class="icon-sound-off w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+                        <line x1="22" y1="9" x2="16" y2="15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
+                        <line x1="16" y1="9" x2="22" y2="15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
+                    </svg>
+                    <svg class="icon-sound-on w-4 h-4 hidden" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+                    </svg>
+                </button>
+
+                <button class="btn-themes-open dock-icon-btn dock-tooltip" data-tip="Themes (T)">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.2-.64-1.67-.08-.1-.13-.21-.13-.33 0-.28.22-.5.5-.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 8 6.5 8 8 8.67 8 9.5 7.33 11 6.5 11zm3-4C8.67 7 8 6.33 8 5.5S8.67 4 9.5 4s1.5.67 1.5 1.5S10.33 7 9.5 7zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 4 14.5 4s1.5.67 1.5 1.5S15.33 7 14.5 7zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 8 17.5 8s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>
+                    </svg>
+                </button>
+
+                <button class="btn-lofi-toggle dock-icon-btn dock-tooltip" data-tip="Lo-Fi Music">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 18V5l12-2v13"></path>
+                        <circle cx="6" cy="18" r="3" fill="currentColor"></circle>
+                        <circle cx="18" cy="16" r="3" fill="currentColor"></circle>
+                    </svg>
+                </button>
+
+                <button class="btn-fullscreen-toggle dock-icon-btn dock-tooltip" data-tip="Fullscreen (F)">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- =====================================================================
+         CONTEXT-AWARE BOTTOM MINI-DOCK (Exact Match to All 3 Screenshots)
+         ===================================================================== -->
+    <nav id="bottom-mini-dock" class="bottom-mini-dock" aria-label="Mode and Surface Bar">
+        <!-- Clock Mode Mini-Dock: [ Clock | Timer | Stopwatch | ● Surface | ☰/✕ Menu ] -->
+        <div id="dock-group-clock" class="flex items-center gap-3.5">
+            <button id="btn-nav-clock" class="dock-icon-btn dock-tooltip is-active" data-tip="Clock">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <polyline points="12 7 12 12 15 14"></polyline>
+                </svg>
+            </button>
+
+            <button id="btn-nav-timer" class="dock-icon-btn dock-tooltip" data-tip="Countdown Timer">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="13" r="8"></circle>
+                    <path d="M12 9v4l2 2"></path>
+                    <path d="M9 2h6"></path>
+                    <path d="M12 2v3"></path>
+                </svg>
+            </button>
+
+            <button id="btn-nav-stopwatch" class="dock-icon-btn dock-tooltip" data-tip="Stopwatch">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="13" r="8"></circle>
+                    <path d="M12 13l3-3"></path>
+                    <path d="M10 2h4"></path>
+                </svg>
+            </button>
+
+            <button class="btn-surface-toggle dock-icon-btn dock-tooltip" data-tip="Dark / Light Surface (L)">
+                <span class="w-4 h-4 rounded-full block transition-transform" style="background-color: var(--accent);"></span>
+            </button>
+
+            <button class="btn-hud-toggle dock-icon-btn dock-tooltip" data-tip="Toggle Controls">
+                <svg class="icon-menu w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <line x1="4" y1="7" x2="20" y2="7"></line>
+                    <line x1="4" y1="12" x2="20" y2="12"></line>
+                    <line x1="4" y1="17" x2="20" y2="17"></line>
+                </svg>
+                <svg class="icon-close w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Timer Mode Mini-Dock: [ ⌂ Home | ● Surface | ☰/✕ Menu ] -->
+        <div id="dock-group-timer" class="hidden items-center gap-4">
+            <button class="btn-go-home dock-icon-btn dock-tooltip" data-tip="Back to Clock">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"></path>
+                </svg>
+            </button>
+
+            <button class="btn-surface-toggle dock-icon-btn dock-tooltip" data-tip="Dark / Light Surface (L)">
+                <span class="w-4 h-4 rounded-full block transition-transform" style="background-color: var(--accent);"></span>
+            </button>
+
+            <button class="btn-hud-toggle dock-icon-btn dock-tooltip" data-tip="Toggle Controls">
+                <svg class="icon-menu w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <line x1="4" y1="7" x2="20" y2="7"></line>
+                    <line x1="4" y1="12" x2="20" y2="12"></line>
+                    <line x1="4" y1="17" x2="20" y2="17"></line>
+                </svg>
+                <svg class="icon-close w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Stopwatch Mode Mini-Dock: [ ⌂ Home | ● Surface | ▶/❚❚ | ↺ | ☰ Themes ] (Matches Screenshot 195936) -->
+        <div id="dock-group-stopwatch" class="hidden items-center gap-4">
+            <button class="btn-go-home dock-icon-btn dock-tooltip" data-tip="Back to Clock">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"></path>
+                </svg>
+            </button>
+
+            <button class="btn-surface-toggle dock-icon-btn dock-tooltip" data-tip="Dark / Light Surface (L)">
+                <span class="w-4 h-4 rounded-full block transition-transform" style="background-color: var(--accent);"></span>
+            </button>
+
+            <button id="btn-sw-play" class="dock-icon-btn dock-tooltip" data-tip="Start / Pause (Space)">
+                <svg id="icon-sw-play" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <svg id="icon-sw-pause" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="6" y="4" width="4" height="16"></rect>
+                    <rect x="14" y="4" width="4" height="16"></rect>
+                </svg>
+            </button>
+
+            <button id="btn-sw-reset" class="dock-icon-btn dock-tooltip" data-tip="Reset Stopwatch (R)">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                    <path d="M3 3v5h5"></path>
+                </svg>
+            </button>
+
+            <button class="btn-themes-open dock-icon-btn dock-tooltip" data-tip="Themes (T)">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <line x1="4" y1="7" x2="20" y2="7"></line>
+                    <line x1="4" y1="12" x2="20" y2="12"></line>
+                    <line x1="4" y1="17" x2="20" y2="17"></line>
+                </svg>
+            </button>
+        </div>
+    </nav>
+
+    <!-- =====================================================================
+         BOTTOM-RIGHT FLOATING LO-FI FOCUS MINI-PLAYER (Matches Screenshot 195850)
+         ===================================================================== -->
+    <section id="lofi-player" class="lofi-player is-closed" aria-label="Lo-Fi Focus Audio Player">
+        <div class="lofi-visualizer-card">
+            <!-- Top Track Header -->
+            <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <div class="w-7 h-7 rounded-full bg-amber-400/20 border border-amber-300/40 flex items-center justify-center shrink-0">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-300"></span>
+                    </div>
+                    <div class="min-w-0">
+                        <p id="lofi-track-title" class="text-xs font-bold truncate text-white">Focus Waves — 30 Min Deep Work</p>
+                        <p id="lofi-track-sub" class="text-[10px] text-white/65 truncate">Synthesized Warm Rhodes &amp; Rain</p>
+                    </div>
+                </div>
+                <button id="btn-lofi-close" class="text-white/70 hover:text-white text-xs font-bold px-1.5 py-0.5 rounded">✕</button>
+            </div>
+
+            <!-- Center Play Button & Equalizer Bars -->
+            <div class="flex items-center justify-center gap-4 my-1">
+                <button id="btn-lofi-prev" class="text-white/70 hover:text-white p-1" title="Previous Station">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+                </button>
+
+                <button id="btn-lofi-play" class="w-11 h-11 rounded-full bg-white text-black flex items-center justify-center shadow-lg hover:scale-105 transition-transform" title="Play / Pause Lo-Fi">
+                    <svg id="icon-lofi-play" class="w-5 h-5 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                    <svg id="icon-lofi-pause" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                </button>
+
+                <button id="btn-lofi-next" class="text-white/70 hover:text-white p-1" title="Next Station">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+                </button>
+            </div>
+
+            <!-- Bottom Equalizer & Volume Bar -->
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-end gap-1 h-4">
+                    <span class="eq-bar" style="animation-delay: 0.0s;"></span>
+                    <span class="eq-bar" style="animation-delay: 0.2s;"></span>
+                    <span class="eq-bar" style="animation-delay: 0.4s;"></span>
+                    <span class="eq-bar" style="animation-delay: 0.1s;"></span>
+                    <span class="eq-bar" style="animation-delay: 0.35s;"></span>
+                </div>
+                <span class="text-[10px] font-semibold tracking-wider uppercase text-amber-300/90">Offline Web Audio</span>
+            </div>
+        </div>
+
+        <!-- Bottom Footer Links Matching Screenshot -->
+        <div class="mt-2.5 px-1 flex items-center justify-between text-[11px] font-semibold">
+            <button id="btn-lofi-cycle-label" class="hover:underline truncate text-left" style="color: var(--accent);">
+                Next station →
+            </button>
+            <span class="opacity-50 shrink-0 ml-2">brainfm groovy</span>
+        </div>
+    </section>
+
+    <!-- Inline Modal for Desk Label / Shortcuts -->
+    <div id="modal-backdrop" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-[#121316] border border-white/10 rounded-2xl p-5 w-full max-w-xs shadow-2xl text-sm text-white">
+            <div class="flex items-center justify-between mb-3">
+                <h3 id="modal-title" class="font-bold tracking-wide" style="color: var(--accent);">Desk Label</h3>
+                <button id="modal-close" class="opacity-60 hover:opacity-100 text-base font-bold px-1">✕</button>
+            </div>
+            <div id="modal-body"></div>
+        </div>
+    </div>
+
+    <!-- Subtle Floating Status Toast -->
+    <div id="toast-box" class="fixed top-5 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full text-xs font-semibold opacity-0 pointer-events-none transition-opacity duration-200 z-50 shadow-lg" style="background-color: var(--ui-bg); border: 1px solid var(--ui-border); color: var(--accent);">
+    </div>
+
+  </div>
+
+  <!-- Clock engine -->
+  <script src="engine.js"></script>
+</body>
+</html>

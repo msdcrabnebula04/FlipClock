@@ -1,468 +1,2388 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fliqlo — Split-Flap Clock & Focus Timer</title>
-  <meta name="description" content="Split-flap clock with a focus timer, stopwatch, and offline lo-fi." />
-  <meta name="theme-color" content="#0a0a0c" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>ChronoFlap — Retro Flip Clock & Focus Studio</title>
+    <meta name="description" content="Minimalist retro split-flap desk clock, Pomodoro focus timer up to 99h 59m 59s, stopwatch with laps, and offline Lo-Fi focus synth.">
+    <meta name="theme-color" id="meta-theme-color" content="#0a0a0c">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Roboto+Condensed:wght@700&display=swap" rel="stylesheet">
+    <style>
+        /* =====================================================================
+           DESIGN TOKENS & DUAL-POLARITY THEME VARIABLES
+           ===================================================================== */
+        :root {
+            --bg-page: #0a0a0c;
+            --bg-card: #141518;
+            --bg-card-bottom: #111215;
+            --border-card: rgba(255, 255, 255, 0.06);
+            --crease-color: #09090b;
+            --hinge-color: #26282e;
+            --accent: #ffd447;
+            --accent-muted: rgba(255, 212, 71, 0.16);
+            --panel-bg: rgba(18, 19, 23, 0.88);
+            --panel-border: rgba(255, 255, 255, 0.11);
+            --text-ui: #f4f4f6;
+            --card-scale: 1;
+            --stage-brightness: 1;
+            --oled-offset-x: 0px;
+            --oled-offset-y: 0px;
+        }
 
-  <!-- Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Roboto+Condensed:wght@700&display=swap" rel="stylesheet" />
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
 
-  <!-- Tailwind (for utility classes used in the HUD / controls) -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {}
-      }
-    }
-  </script>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-page);
+            color: var(--text-ui);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            transition: background-color 0.35s ease, color 0.35s ease;
+            user-select: none;
+        }
 
-  <!-- Fliqlo custom styles -->
-  <link rel="stylesheet" href="fliqlo.css" />
+        input[type="text"],
+        input[type="number"] {
+            user-select: text;
+        }
 
-  <style>
-    /* Ensure full viewport and no scrollbars */
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #0a0a0c;
-    }
-    #fliqlo-root {
-      width: 100%;
-      height: 100%;
-    }
-  </style>
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+
+        /* =====================================================================
+           MAIN VIEWPORT & SPLIT-FLAP CARD STAGE
+           ===================================================================== */
+        #app-viewport {
+            position: relative;
+            width: 100vw;
+            height: 100dvh;
+            padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(54px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            filter: brightness(var(--stage-brightness));
+            transition: filter 0.25s ease;
+        }
+
+        /* Subtle background horizontal divider line */
+        #app-viewport::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 50%;
+            height: 1px;
+            background: var(--border-card);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        #clock-stage {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: row;
+            align-items: stretch;
+            justify-content: center;
+            gap: clamp(10px, 1.5vw, 22px);
+            transform: translate(var(--oled-offset-x), var(--oled-offset-y)) scale(var(--card-scale));
+            transform-origin: center center;
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+            cursor: pointer;
+        }
+
+        /* Individual Split-Flap Card Unit */
+        .flip-unit {
+            position: relative;
+            flex: 1 1 0%;
+            min-width: 0;
+            min-height: 0;
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: clamp(22px, 3.2vw, 44px);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.32);
+            overflow: hidden;
+            perspective: 1600px;
+            transition: background-color 0.35s ease, border-color 0.35s ease;
+        }
+
+        /* Half-card layers (Static Top, Static Bottom, Animated Flaps) */
+        .flap-half {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 50%;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            will-change: transform;
+        }
+
+        .flap-top {
+            top: 0;
+            align-items: flex-end;
+            background-color: var(--bg-card);
+        }
+
+        .flap-bottom {
+            bottom: 0;
+            align-items: flex-start;
+            background-color: var(--bg-card-bottom);
+        }
+
+        /* Oversized Condensed Bold Digits */
+        .flap-digit {
+            display: block;
+            font-family: 'Roboto Condensed', 'Arial Narrow', 'Impact', sans-serif;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            line-height: 1;
+            letter-spacing: -0.025em;
+            color: var(--accent);
+            font-size: clamp(5.5rem, 33vw, 42rem);
+            transition: color 0.35s ease;
+            pointer-events: none;
+        }
+
+        /* 3-card mode scales font slightly so 6 digits never clip */
+        #clock-stage.has-seconds .flap-digit {
+            font-size: clamp(4.2rem, 23vw, 31rem);
+        }
+
+        .flap-top .flap-digit {
+            transform: translateY(50%);
+        }
+
+        .flap-bottom .flap-digit {
+            transform: translateY(-50%);
+        }
+
+        /* Animated dynamic flaps */
+        .flap-anim-top {
+            z-index: 4;
+            transform-origin: 50% 100%;
+            box-shadow: inset 0 -10px 25px rgba(0, 0, 0, 0.12);
+        }
+
+        .flap-anim-bottom {
+            z-index: 5;
+            transform-origin: 50% 0%;
+            transform: rotateX(90deg);
+            box-shadow: inset 0 10px 25px rgba(0, 0, 0, 0.14);
+        }
+
+        /* Horizontal mechanical split crease & side hinge pins */
+        .card-crease {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 50%;
+            height: clamp(3px, 0.45vh, 6px);
+            transform: translateY(-50%);
+            background-color: var(--crease-color);
+            z-index: 8;
+            pointer-events: none;
+            transition: background-color 0.35s ease;
+        }
+
+        .card-hinge-left,
+        .card-hinge-right {
+            position: absolute;
+            top: 50%;
+            width: clamp(5px, 0.6vw, 10px);
+            height: clamp(16px, 2.5vh, 28px);
+            transform: translateY(-50%);
+            background-color: var(--hinge-color);
+            border-radius: 3px;
+            z-index: 9;
+            pointer-events: none;
+        }
+
+        .card-hinge-left { left: 4px; }
+        .card-hinge-right { right: 4px; }
+
+        /* Bottom-Left AM/PM Badge inside First Card */
+        #ampm-badge {
+            position: absolute;
+            left: clamp(18px, 2.8vw, 44px);
+            bottom: clamp(16px, 2.6vh, 38px);
+            font-family: 'Inter', sans-serif;
+            font-weight: 800;
+            font-size: clamp(1.1rem, 2.5vw, 2.4rem);
+            letter-spacing: 0.04em;
+            color: var(--accent);
+            z-index: 10;
+            pointer-events: none;
+            transition: color 0.35s ease;
+        }
+
+        /* =====================================================================
+           MOBILE PORTRAIT VERTICAL STACKING (MOBILE-FIRST)
+           ===================================================================== */
+        @media (max-width: 768px) and (orientation: portrait) {
+            #clock-stage {
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .flap-digit {
+                font-size: clamp(6.2rem, 32vh, 17rem);
+            }
+
+            #clock-stage.has-seconds .flap-digit {
+                font-size: clamp(4.6rem, 21vh, 12rem);
+            }
+
+            #ampm-badge {
+                left: 18px;
+                bottom: 14px;
+                font-size: 1.15rem;
+            }
+        }
+
+        /* =====================================================================
+           GLASSMORPHISM FLOATING HUD, SLIDERS & AUTO-HIDE TRANSITIONS
+           ===================================================================== */
+        .glass-panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+            color: var(--text-ui);
+        }
+
+        .hud-fade {
+            transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.35s;
+        }
+
+        body.ui-hidden .hud-fade {
+            opacity: 0 !important;
+            pointer-events: none !important;
+            visibility: hidden;
+        }
+
+        body.ui-hidden {
+            cursor: none;
+        }
+
+        /* Custom Accent Range Sliders */
+        input[type="range"].chrono-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: var(--accent-muted);
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"].chrono-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 6px;
+            background: var(--accent);
+            border: 2px solid var(--bg-card);
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+            transition: transform 0.15s ease;
+        }
+
+        input[type="range"].chrono-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+        }
+
+        input[type="range"].chrono-slider::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 6px;
+            background: var(--accent);
+            border: 2px solid var(--bg-card);
+            cursor: pointer;
+        }
+
+        /* Icon Button Active/Hover States */
+        .dock-icon-btn {
+            min-width: 40px;
+            min-height: 40px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            color: var(--accent);
+            opacity: 0.72;
+            transition: opacity 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+            cursor: pointer;
+        }
+
+        .dock-icon-btn:hover {
+            opacity: 1;
+            background-color: var(--accent-muted);
+        }
+
+        .dock-icon-btn:active {
+            transform: scale(0.94);
+        }
+
+        .dock-icon-btn.is-active {
+            opacity: 1;
+            background-color: var(--accent-muted);
+        }
+
+        /* Split-Circle Swatch Button */
+        .swatch-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 9999px;
+            border: 2px solid transparent;
+            padding: 2px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.18s ease, border-color 0.2s ease;
+            cursor: pointer;
+        }
+
+        .swatch-btn:hover {
+            transform: scale(1.12);
+        }
+
+        .swatch-btn.is-selected {
+            border-color: var(--accent);
+            transform: scale(1.1);
+        }
+
+        .swatch-circle {
+            width: 100%;
+            height: 100%;
+            border-radius: 9999px;
+            box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.28);
+        }
+    </style>
 </head>
 <body>
-  <div id="fliqlo-root">
 
     <!-- =====================================================================
-         FULL-VIEWPORT OVERSIZED SPLIT-FLAP STAGE
+         TOP-LEFT DESK LABEL & POMODORO STATUS PILL (AUTO-HIDES)
          ===================================================================== -->
-    <main id="clock-stage" class="clock-stage">
-        <!-- Unit 1: Hours / Minutes -->
-        <div id="unit-1" class="flip-unit">
-            <div class="flap flap-top"><span>7</span></div>
-            <div class="flap flap-bottom"><span>7</span></div>
-            <div class="flap flap-top flap-flip-top"><span>7</span><div class="flap-shadow"></div></div>
-            <div class="flap flap-bottom flap-flip-bottom"><span>7</span><div class="flap-shadow"></div></div>
-            <div class="split-crease"></div>
-            <div id="ampm-badge" class="ampm-badge">PM</div>
+    <div id="top-status-bar" class="hud-fade fixed top-4 left-4 right-4 z-20 flex items-center justify-between pointer-events-none">
+        <div id="desk-label-banner" class="hidden glass-panel px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wide pointer-events-auto" style="color: var(--accent);"></div>
+        <div class="flex-1"></div>
+        <div id="pomo-status-chip" class="hidden glass-panel px-3.5 py-1.5 rounded-full text-xs font-extrabold tracking-wider uppercase pointer-events-auto" style="color: var(--accent);">
+            FOCUS • 0 DONE
         </div>
+    </div>
 
-        <!-- Unit 2: Minutes / Seconds -->
-        <div id="unit-2" class="flip-unit">
-            <div class="flap flap-top"><span>51</span></div>
-            <div class="flap flap-bottom"><span>51</span></div>
-            <div class="flap flap-top flap-flip-top"><span>51</span><div class="flap-shadow"></div></div>
-            <div class="flap flap-bottom flap-flip-bottom"><span>51</span><div class="flap-shadow"></div></div>
-            <div class="split-crease"></div>
-            <div id="custom-note-badge" class="custom-note-badge hidden"></div>
-        </div>
+    <!-- =====================================================================
+         MAIN FULL-VIEWPORT SPLIT-FLAP STAGE
+         ===================================================================== -->
+    <main id="app-viewport" aria-label="ChronoFlap Split-Flap Display">
+        <div id="clock-stage">
+            <!-- Unit 1: Hours (Clock) / Hours or Minutes (Timer & Stopwatch) -->
+            <section id="unit-1" class="flip-unit" aria-label="Primary Digits">
+                <div class="flap-half flap-top"><span class="flap-digit">12</span></div>
+                <div class="flap-half flap-bottom"><span class="flap-digit">12</span></div>
+                <div class="card-crease"></div>
+                <div class="card-hinge-left"></div>
+                <div class="card-hinge-right"></div>
+                <span id="ampm-badge">PM</span>
+            </section>
 
-        <!-- Unit 3: Seconds (Hidden unless SEC is toggled on in Clock mode) -->
-        <div id="unit-3" class="flip-unit hidden">
-            <div class="flap flap-top"><span>00</span></div>
-            <div class="flap flap-bottom"><span>00</span></div>
-            <div class="flap flap-top flap-flip-top"><span>00</span><div class="flap-shadow"></div></div>
-            <div class="flap flap-bottom flap-flip-bottom"><span>00</span><div class="flap-shadow"></div></div>
-            <div class="split-crease"></div>
+            <!-- Unit 2: Minutes (Clock) / Minutes or Seconds (Timer & Stopwatch) -->
+            <section id="unit-2" class="flip-unit" aria-label="Secondary Digits">
+                <div class="flap-half flap-top"><span class="flap-digit">00</span></div>
+                <div class="flap-half flap-bottom"><span class="flap-digit">00</span></div>
+                <div class="card-crease"></div>
+                <div class="card-hinge-left"></div>
+                <div class="card-hinge-right"></div>
+            </section>
+
+            <!-- Unit 3: Seconds (Visible when SEC is toggled or Timer >= 60m) -->
+            <section id="unit-3" class="flip-unit hidden" aria-label="Seconds Digits">
+                <div class="flap-half flap-top"><span class="flap-digit">00</span></div>
+                <div class="flap-half flap-bottom"><span class="flap-digit">00</span></div>
+                <div class="card-crease"></div>
+                <div class="card-hinge-left"></div>
+                <div class="card-hinge-right"></div>
+            </section>
         </div>
     </main>
 
     <!-- =====================================================================
-         CENTERED CONTEXT-AWARE CONTROLS & 3x4 THEME PICKER
+         CENTERED FLOATING CONTROL CLUSTER (CONTEXT-AWARE BY MODE)
          ===================================================================== -->
-    <aside id="center-hud" class="center-hud" aria-label="Center Controls">
+    <aside id="center-hud" class="hud-fade fixed left-1/2 bottom-16 -translate-x-1/2 z-30 flex flex-col items-center gap-2.5 w-[92vw] max-w-[360px]">
 
-        <!-- Floating 3x4 Split-Circle Theme Grid Popover + Classic Presets -->
-        <div id="theme-popover" class="theme-popover is-closed" role="dialog" aria-label="Theme Selector">
-            <div class="grid grid-cols-3 gap-x-8 gap-y-4 place-items-center">
-                <!-- Row 1 -->
-                <button class="swatch-btn" data-accent-select="silver" style="--swatch-color: #e2e4e8;" title="Classic Silver"></button>
-                <button class="swatch-btn" data-accent-select="mint" style="--swatch-color: #c8f7c5;" title="Mint Green"></button>
-                <button class="swatch-btn" data-accent-select="lavender" style="--swatch-color: #c7ceff;" title="Periwinkle Lavender"></button>
-
-                <!-- Row 2 -->
-                <button class="swatch-btn" data-accent-select="coral" style="--swatch-color: #ff9aa2;" title="Coral Pink"></button>
-                <button class="swatch-btn" data-accent-select="apricot" style="--swatch-color: #ffbe76;" title="Warm Peach"></button>
-                <button class="swatch-btn" data-accent-select="sky" style="--swatch-color: #bae1ff;" title="Sky Blue"></button>
-
-                <!-- Row 3 -->
-                <button class="swatch-btn active" data-accent-select="gold" style="--swatch-color: #ffd447;" title="Golden Yellow"></button>
-                <button class="swatch-btn" data-accent-select="orchid" style="--swatch-color: #f3d1f4;" title="Soft Lavender"></button>
-                <button class="swatch-btn" data-accent-select="seafoam" style="--swatch-color: #bffcc6;" title="Seafoam Teal"></button>
-
-                <!-- Row 4 -->
-                <button class="swatch-btn" data-accent-select="teal" style="--swatch-color: #76d7c4;" title="Deep Teal"></button>
-                <button class="swatch-btn" data-accent-select="rose" style="--swatch-color: #e899b8;" title="Rose Pink"></button>
-                <button class="swatch-btn" data-accent-select="taupe" style="--swatch-color: #c7b299;" title="Warm Sand"></button>
+        <!-- 1. POPOVER: 3x4 SPLIT-CIRCLE THEME GRID + 3 CLASSIC PRESETS -->
+        <div id="themes-popover" class="hidden glass-panel w-full rounded-3xl p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between px-1">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider opacity-75">Accent Swatches</span>
+                <span id="active-theme-name" class="text-[11px] font-bold" style="color: var(--accent);">Golden Yellow</span>
             </div>
 
-            <!-- Classic Preset Pills -->
-            <div class="mt-3.5 pt-3 border-t border-current/15 flex items-center justify-center gap-2.5">
-                <button class="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide bg-black text-white border border-white/25 hover:scale-105 transition-transform" data-preset="oled" title="OLED Pitch Black">
-                    OLED
-                </button>
-                <button class="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide bg-[#1e293b] text-[#93c5fd] border border-white/20 hover:scale-105 transition-transform" data-preset="slate" title="Slate Dark">
-                    Slate
-                </button>
-                <button class="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide bg-[#eae4d8] text-[#1c1b19] border border-black/20 hover:scale-105 transition-transform" data-preset="paper" title="Warm Paper">
-                    Paper
-                </button>
-            </div>
-        </div>
+            <!-- 3x4 Split-Circle Swatches Grid -->
+            <div id="swatch-grid" class="grid grid-cols-3 gap-3 place-items-center py-1"></div>
 
-        <!-- PANEL A: CLOCK MODE CENTER CONTROLS -->
-        <div id="clock-control-panel" class="control-panel">
-            <!-- Row 1: Size Slider + 12/24 Pill -->
-            <div class="w-full flex items-center justify-between gap-4">
-                <input id="clock-scale-slider" type="range" min="0.72" max="1.05" step="0.02" value="1" class="hud-slider" title="Resize Clock">
-
-                <div class="flex items-center gap-1.5 text-[11px] font-extrabold tracking-tight">
-                    <span id="label-12" class="cursor-pointer transition-opacity">12</span>
-                    <button id="btn-format-toggle" class="format-pill" aria-label="Toggle 12 or 24 Hour Format">
-                        <span class="format-pill-knob"></span>
+            <!-- 3 Classic Full-Surface Presets -->
+            <div class="pt-2 border-t border-white/10 flex flex-col gap-1.5">
+                <span class="text-[10px] font-bold uppercase tracking-wider opacity-60 px-1">Classic Presets</span>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button data-preset="oled" class="preset-btn min-h-[36px] rounded-xl text-[11px] font-bold border border-white/15 bg-black text-white hover:opacity-90 transition cursor-pointer">
+                        OLED Black
                     </button>
-                    <span id="label-24" class="cursor-pointer opacity-55 transition-opacity">24</span>
+                    <button data-preset="slate" class="preset-btn min-h-[36px] rounded-xl text-[11px] font-bold border border-white/15 bg-slate-800 text-slate-100 hover:opacity-90 transition cursor-pointer">
+                        Slate Dark
+                    </button>
+                    <button data-preset="paper" class="preset-btn min-h-[36px] rounded-xl text-[11px] font-bold border border-black/15 bg-[#f5f0e6] text-stone-900 hover:opacity-90 transition cursor-pointer">
+                        Warm Paper
+                    </button>
                 </div>
             </div>
+        </div>
 
-            <!-- Row 2: 2x4 Icon Grid matching Screenshot -->
-            <div class="w-full grid grid-cols-4 gap-x-4 gap-y-2.5 place-items-center">
-                <!-- Sound Click Toggle (M) -->
-                <button class="btn-sound-toggle dock-icon-btn dock-tooltip" data-tip="Flip Sound (M)">
-                    <svg class="icon-sound-off w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
-                        <line x1="22" y1="9" x2="16" y2="15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
-                        <line x1="16" y1="9" x2="22" y2="15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
-                    </svg>
-                    <svg class="icon-sound-on w-4 h-4 hidden" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
-                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
-                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
-                    </svg>
+        <!-- 2. POPOVER: DESK STUDIO SETTINGS (LABEL, NIGHT DIMMER, OLED SHIFT, URL SHARE) -->
+        <div id="settings-popover" class="hidden glass-panel w-full rounded-3xl p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold tracking-wide" style="color: var(--accent);">Desk Studio Settings</span>
+                <button id="btn-close-settings" class="text-xs opacity-70 hover:opacity-100 px-2 py-1 cursor-pointer">✕</button>
+            </div>
+
+            <!-- Desk Label Input -->
+            <div class="flex flex-col gap-1">
+                <label for="input-desk-label" class="text-[11px] font-semibold opacity-75">Desk Banner / Focus Note</label>
+                <input id="input-desk-label" type="text" maxlength="42" placeholder="e.g. Deep Work Session..." class="w-full min-h-[40px] px-3 rounded-xl text-xs bg-black/20 border border-white/15 outline-none focus:border-white/40">
+            </div>
+
+            <!-- Night Dimmer Brightness Slider -->
+            <div class="flex flex-col gap-1">
+                <div class="flex justify-between text-[11px] font-semibold opacity-75">
+                    <span>Night Dimmer</span>
+                    <span id="brightness-val-lbl">100%</span>
+                </div>
+                <input id="brightness-slider" type="range" min="0.3" max="1" step="0.05" value="1" class="chrono-slider">
+            </div>
+
+            <!-- OLED Pixel-Shift & Share Setup URL -->
+            <div class="grid grid-cols-2 gap-2 pt-1">
+                <button id="btn-oled-shift" class="min-h-[40px] px-2.5 rounded-xl text-[11px] font-bold border border-white/15 flex items-center justify-center gap-1.5 transition cursor-pointer">
+                    <span>OLED Shift: OFF</span>
                 </button>
-
-                <!-- Fountain Pen: Desk Label -->
-                <button id="btn-note" class="dock-icon-btn dock-tooltip" data-tip="Desk Label">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 19l7-7 3 3-7 7-3-3z"></path>
-                        <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
-                        <path d="M2 2l7.586 7.586"></path>
-                    </svg>
-                </button>
-
-                <!-- 'N' Minimal Clean Mode -->
-                <button id="btn-minimal" class="dock-icon-btn dock-tooltip font-serif font-black text-base" data-tip="Minimal Mode">
-                    N
-                </button>
-
-                <!-- Themes Popover Toggle (T) -->
-                <button class="btn-themes-open dock-icon-btn dock-tooltip" data-tip="Themes (T)">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.2-.64-1.67-.08-.1-.13-.21-.13-.33 0-.28.22-.5.5-.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 8 6.5 8 8 8.67 8 9.5 7.33 11 6.5 11zm3-4C8.67 7 8 6.33 8 5.5S8.67 4 9.5 4s1.5.67 1.5 1.5S10.33 7 9.5 7zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 4 14.5 4s1.5.67 1.5 1.5S15.33 7 14.5 7zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 8 17.5 8s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>
-                    </svg>
-                </button>
-
-                <!-- '?' Shortcuts Help -->
-                <button id="btn-help" class="dock-icon-btn dock-tooltip font-bold text-sm" data-tip="Shortcuts">
-                    ?
-                </button>
-
-                <!-- 'SEC' Toggle -->
-                <button id="btn-sec" class="dock-icon-btn dock-tooltip text-[11px] font-extrabold tracking-tight" data-tip="Seconds (S)">
-                    SEC
-                </button>
-
-                <!-- Lo-Fi Music Mini-Player Toggle -->
-                <button class="btn-lofi-toggle dock-icon-btn dock-tooltip" data-tip="Lo-Fi Music">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M9 18V5l12-2v13"></path>
-                        <circle cx="6" cy="18" r="3" fill="currentColor"></circle>
-                        <circle cx="18" cy="16" r="3" fill="currentColor"></circle>
-                    </svg>
-                </button>
-
-                <!-- Fullscreen Toggle (F) -->
-                <button class="btn-fullscreen-toggle dock-icon-btn dock-tooltip" data-tip="Fullscreen (F)">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
-                    </svg>
+                <button id="btn-copy-share-url" class="min-h-[40px] px-2.5 rounded-xl text-[11px] font-bold border border-white/15 flex items-center justify-center gap-1.5 transition cursor-pointer" style="color: var(--accent);">
+                    <span>Copy Setup Link</span>
                 </button>
             </div>
         </div>
 
-        <!-- PANEL B: COUNTDOWN TIMER CENTER CONTROLS (Matches Screenshot 195803 & 195820) -->
-        <div id="timer-control-panel" class="control-panel hidden">
-            <!-- Play/Pause & Reset -->
-            <div class="flex items-center justify-center gap-6">
-                <button id="btn-timer-play" class="dock-icon-btn dock-tooltip" data-tip="Start / Pause (Space)">
-                    <svg id="icon-timer-play" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                    </svg>
-                    <svg id="icon-timer-pause" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="6" y="4" width="4" height="16"></rect>
-                        <rect x="14" y="4" width="4" height="16"></rect>
-                    </svg>
-                </button>
-
-                <button id="btn-timer-reset" class="dock-icon-btn dock-tooltip" data-tip="Reset Timer (R)">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
-                        <path d="M3 3v5h5"></path>
-                    </svg>
-                </button>
+        <!-- 3. POPOVER: KEYBOARD SHORTCUTS GUIDE -->
+        <div id="help-popover" class="hidden glass-panel w-full rounded-3xl p-4 flex flex-col gap-2 text-xs">
+            <div class="flex items-center justify-between pb-1 border-b border-white/10">
+                <span class="font-extrabold" style="color: var(--accent);">Shortcuts &amp; Gestures</span>
+                <button id="btn-close-help" class="opacity-70 hover:opacity-100 px-2 py-0.5 cursor-pointer">✕</button>
             </div>
+            <div class="grid grid-cols-2 gap-y-1.5 text-[11px]">
+                <span class="opacity-70">Start / Pause</span><span class="font-bold text-right">Space</span>
+                <span class="opacity-70">Reset Timer / SW</span><span class="font-bold text-right">R</span>
+                <span class="opacity-70">Toggle 3-Card (SEC)</span><span class="font-bold text-right">S</span>
+                <span class="opacity-70">Dark / Light Surface</span><span class="font-bold text-right">L</span>
+                <span class="opacity-70">Mute / Sound Click</span><span class="font-bold text-right">M</span>
+                <span class="opacity-70">Fullscreen Mode</span><span class="font-bold text-right">F</span>
+                <span class="opacity-70">Custom Timer (99h)</span><span class="font-bold text-right">Tap Paused Card</span>
+            </div>
+        </div>
 
-            <!-- Duration Slider with 01 / 15 / 30 / 45 / 60 Labels -->
-            <div class="flex flex-col items-center gap-1.5">
-                <div class="w-[196px] flex items-center justify-between text-[10px] font-extrabold tracking-tight">
-                    <span class="timer-preset-lbl opacity-65 cursor-pointer" data-mins="1">01</span>
-                    <span class="timer-preset-lbl opacity-100 cursor-pointer" data-mins="15">15</span>
-                    <span class="timer-preset-lbl opacity-65 cursor-pointer" data-mins="30">30</span>
-                    <span class="timer-preset-lbl opacity-65 cursor-pointer" data-mins="45">45</span>
-                    <span class="timer-preset-lbl opacity-65 cursor-pointer" data-mins="60">60</span>
+        <!-- 4. MAIN CONTEXT-AWARE CONTROL CARD -->
+        <div id="main-control-card" class="glass-panel w-full rounded-3xl px-4 py-3.5 flex flex-col gap-3">
+
+            <!-- A. CLOCK MODE CONTROLS -->
+            <div id="controls-clock" class="flex flex-col gap-3">
+                <!-- Row 1: Card Size Slider + 12/24 Toggle Pill -->
+                <div class="flex items-center gap-3">
+                    <input id="scale-slider-clock" type="range" min="0.65" max="1" step="0.01" value="1" aria-label="Clock Size" class="chrono-slider flex-1">
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span id="lbl-12h" class="text-xs font-extrabold cursor-pointer" style="color: var(--accent);">12</span>
+                        <button id="btn-format-toggle" aria-label="Toggle 12 or 24 Hour Format" class="w-11 h-6 rounded-full p-1 transition-colors flex items-center cursor-pointer" style="background-color: var(--accent-muted);">
+                            <span id="format-knob" class="w-4 h-4 rounded-full transition-transform duration-200" style="background-color: var(--accent);"></span>
+                        </button>
+                        <span id="lbl-24h" class="text-xs font-extrabold opacity-45 cursor-pointer">24</span>
+                    </div>
                 </div>
-                <input id="timer-duration-slider" type="range" min="1" max="60" step="1" value="15" class="hud-slider is-wide" title="Set Timer Minutes">
+
+                <!-- Row 2: Utility Icon Row 1 -->
+                <div class="grid grid-cols-5 gap-1 place-items-center">
+                    <button class="dock-icon-btn btn-sound-toggle" title="Mechanical Flip Sound (M)" aria-label="Toggle Sound">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                    </button>
+                    <button class="dock-icon-btn btn-settings-toggle" title="Desk Studio Settings" aria-label="Desk Settings">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>
+                    </button>
+                    <button id="btn-minimal-toggle" class="dock-icon-btn font-serif font-black text-lg" title="Minimal Distraction-Free Mode" aria-label="Minimal Mode">
+                        N
+                    </button>
+                    <button id="btn-wakelock-toggle" class="dock-icon-btn is-active relative" title="Keep Screen Awake (Wake Lock)" aria-label="Keep Screen Awake">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+                        <span id="wakelock-dot" class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400"></span>
+                    </button>
+                    <button class="dock-icon-btn btn-help-toggle font-extrabold text-base" title="Shortcuts &amp; Help" aria-label="Help">
+                        ?
+                    </button>
+                </div>
+
+                <!-- Row 3: Utility Icon Row 2 -->
+                <div class="grid grid-cols-5 gap-1 place-items-center">
+                    <button class="dock-icon-btn btn-sec-toggle text-xs font-extrabold tracking-tight" title="Toggle 3-Card Seconds (S)" aria-label="Toggle Seconds">
+                        SEC
+                    </button>
+                    <button class="dock-icon-btn btn-themes-toggle" title="Color Themes &amp; Swatches" aria-label="Themes">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                    </button>
+                    <button class="dock-icon-btn btn-lofi-toggle" title="Offline Lo-Fi Focus Synth" aria-label="Lo-Fi Audio">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                    </button>
+                    <button class="dock-icon-btn btn-copy-quick" title="Copy Shareable Setup Link" aria-label="Share Setup">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                    </button>
+                    <button class="dock-icon-btn btn-fullscreen-toggle" title="Fullscreen (F)" aria-label="Fullscreen">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+                    </button>
+                </div>
             </div>
 
-            <!-- Card Scale Slider -->
-            <input id="timer-scale-slider" type="range" min="0.72" max="1.05" step="0.02" value="1" class="hud-slider is-wide" title="Resize Clock">
+            <!-- B. COUNTDOWN & POMODORO FOCUS TIMER CONTROLS -->
+            <div id="controls-timer" class="hidden flex-col gap-2.5">
+                <!-- Smart Pomodoro Stage Chips: Focus 25m | Short 5m | Long 15m | Custom (up to 99:59:59) -->
+                <div class="grid grid-cols-4 gap-1.5">
+                    <button data-pomo-stage="focus" class="pomo-stage-btn min-h-[36px] rounded-xl text-[11px] font-bold border border-white/15 transition cursor-pointer is-active" style="background-color: var(--accent-muted);">
+                        Focus 25m
+                    </button>
+                    <button data-pomo-stage="short" class="pomo-stage-btn min-h-[36px] rounded-xl text-[11px] font-bold border border-white/15 opacity-75 hover:opacity-100 transition cursor-pointer">
+                        Short 5m
+                    </button>
+                    <button data-pomo-stage="long" class="pomo-stage-btn min-h-[36px] rounded-xl text-[11px] font-bold border border-white/15 opacity-75 hover:opacity-100 transition cursor-pointer">
+                        Long 15m
+                    </button>
+                    <button id="btn-open-custom-timer" data-pomo-stage="custom" class="pomo-stage-btn min-h-[36px] rounded-xl text-[11px] font-bold border border-white/15 opacity-85 hover:opacity-100 transition cursor-pointer" title="Set Custom Hours, Minutes &amp; Seconds (up to 99:59:59)">
+                        Custom
+                    </button>
+                </div>
 
-            <!-- Icon Row: Sound | Themes | Lo-Fi Music | Fullscreen -->
-            <div class="w-full flex items-center justify-center gap-5 pt-0.5">
-                <button class="btn-sound-toggle dock-icon-btn dock-tooltip" data-tip="Flip Sound (M)">
-                    <svg class="icon-sound-off w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
-                        <line x1="22" y1="9" x2="16" y2="15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
-                        <line x1="16" y1="9" x2="22" y2="15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
-                    </svg>
-                    <svg class="icon-sound-on w-4 h-4 hidden" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
-                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
-                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
-                    </svg>
-                </button>
+                <!-- Play/Pause, Reset & Auto-Transition Cycle Row -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1">
+                        <button id="btn-timer-play" class="dock-icon-btn" title="Start / Pause Timer (Space)" aria-label="Start or Pause Timer">
+                            <svg class="icon-play" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                            <svg class="icon-pause hidden" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                        </button>
+                        <button id="btn-timer-reset" class="dock-icon-btn" title="Reset Timer (R)" aria-label="Reset Timer">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                        </button>
+                    </div>
+                    <button id="btn-pomo-autocycle" class="min-h-[34px] px-2.5 rounded-xl text-[10px] font-extrabold uppercase tracking-wider border border-white/15 opacity-75 hover:opacity-100 transition cursor-pointer">
+                        Auto-Cycle: OFF
+                    </button>
+                </div>
 
-                <button class="btn-themes-open dock-icon-btn dock-tooltip" data-tip="Themes (T)">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.2-.64-1.67-.08-.1-.13-.21-.13-.33 0-.28.22-.5.5-.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 8 6.5 8 8 8.67 8 9.5 7.33 11 6.5 11zm3-4C8.67 7 8 6.33 8 5.5S8.67 4 9.5 4s1.5.67 1.5 1.5S10.33 7 9.5 7zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 4 14.5 4s1.5.67 1.5 1.5S15.33 7 14.5 7zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 8 17.5 8s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>
-                    </svg>
-                </button>
+                <!-- Quick Duration Slider (1m to 60m or 180m in 3-card mode) -->
+                <div class="flex flex-col gap-1">
+                    <div class="flex justify-between text-[10px] font-extrabold px-0.5" style="color: var(--accent);">
+                        <span class="timer-preset-lbl cursor-pointer opacity-70 hover:opacity-100" data-mins="1">01</span>
+                        <span class="timer-preset-lbl cursor-pointer opacity-70 hover:opacity-100" data-mins="15">15</span>
+                        <span class="timer-preset-lbl cursor-pointer opacity-100" data-mins="25">25</span>
+                        <span class="timer-preset-lbl cursor-pointer opacity-70 hover:opacity-100" data-mins="45">45</span>
+                        <span class="timer-preset-lbl cursor-pointer opacity-70 hover:opacity-100" data-mins="60">60</span>
+                    </div>
+                    <input id="timer-duration-slider" type="range" min="1" max="60" step="1" value="25" aria-label="Timer Minutes" class="chrono-slider">
+                </div>
 
-                <button class="btn-lofi-toggle dock-icon-btn dock-tooltip" data-tip="Lo-Fi Music">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M9 18V5l12-2v13"></path>
-                        <circle cx="6" cy="18" r="3" fill="currentColor"></circle>
-                        <circle cx="18" cy="16" r="3" fill="currentColor"></circle>
-                    </svg>
-                </button>
+                <!-- Card Scale Slider -->
+                <input id="scale-slider-timer" type="range" min="0.65" max="1" step="0.01" value="1" aria-label="Card Size" class="chrono-slider">
 
-                <button class="btn-fullscreen-toggle dock-icon-btn dock-tooltip" data-tip="Fullscreen (F)">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
-                    </svg>
-                </button>
+                <!-- Icon Row: Sound | SEC (HH:MM:SS) | Themes | Lo-Fi | Fullscreen -->
+                <div class="grid grid-cols-5 gap-1 place-items-center">
+                    <button class="dock-icon-btn btn-sound-toggle" title="Sound (M)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
+                    <button class="dock-icon-btn btn-sec-toggle text-xs font-extrabold" title="3-Card HH:MM:SS Mode (S)">SEC</button>
+                    <button class="dock-icon-btn btn-themes-toggle" title="Themes"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg></button>
+                    <button class="dock-icon-btn btn-lofi-toggle" title="Lo-Fi Synth"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></button>
+                    <button class="dock-icon-btn btn-fullscreen-toggle" title="Fullscreen (F)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+                </div>
+            </div>
+
+            <!-- C. STOPWATCH CONTROLS -->
+            <div id="controls-stopwatch" class="hidden flex-col gap-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1">
+                        <button id="btn-sw-play" class="dock-icon-btn" title="Start / Pause Stopwatch (Space)" aria-label="Start or Pause Stopwatch">
+                            <svg class="icon-play" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                            <svg class="icon-pause hidden" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                        </button>
+                        <button id="btn-sw-reset" class="dock-icon-btn" title="Reset Stopwatch (R)" aria-label="Reset Stopwatch">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                        </button>
+                    </div>
+                    <button id="btn-sw-lap" class="min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold border border-white/15 transition cursor-pointer" style="background-color: var(--accent-muted); color: var(--accent);">
+                        + Lap
+                    </button>
+                </div>
+
+                <input id="scale-slider-sw" type="range" min="0.65" max="1" step="0.01" value="1" aria-label="Card Size" class="chrono-slider">
+
+                <div class="grid grid-cols-5 gap-1 place-items-center">
+                    <button class="dock-icon-btn btn-sound-toggle" title="Sound (M)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
+                    <button class="dock-icon-btn btn-sec-toggle text-xs font-extrabold" title="3-Card HH:MM:SS Mode (S)">SEC</button>
+                    <button class="dock-icon-btn btn-themes-toggle" title="Themes"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg></button>
+                    <button class="dock-icon-btn btn-lofi-toggle" title="Lo-Fi Synth"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></button>
+                    <button class="dock-icon-btn btn-fullscreen-toggle" title="Fullscreen (F)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+                </div>
             </div>
         </div>
     </aside>
 
     <!-- =====================================================================
-         CONTEXT-AWARE BOTTOM MINI-DOCK (Exact Match to All 3 Screenshots)
+         BOTTOM MINI-DOCK: [ CLOCK | TIMER | STOPWATCH | ● SURFACE | ☰/✕ ]
          ===================================================================== -->
-    <nav id="bottom-mini-dock" class="bottom-mini-dock" aria-label="Mode and Surface Bar">
-        <!-- Clock Mode Mini-Dock: [ Clock | Timer | Stopwatch | ● Surface | ☰/✕ Menu ] -->
-        <div id="dock-group-clock" class="flex items-center gap-3.5">
-            <button id="btn-nav-clock" class="dock-icon-btn dock-tooltip is-active" data-tip="Clock">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="9"></circle>
-                    <polyline points="12 7 12 12 15 14"></polyline>
-                </svg>
-            </button>
-
-            <button id="btn-nav-timer" class="dock-icon-btn dock-tooltip" data-tip="Countdown Timer">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="13" r="8"></circle>
-                    <path d="M12 9v4l2 2"></path>
-                    <path d="M9 2h6"></path>
-                    <path d="M12 2v3"></path>
-                </svg>
-            </button>
-
-            <button id="btn-nav-stopwatch" class="dock-icon-btn dock-tooltip" data-tip="Stopwatch">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="13" r="8"></circle>
-                    <path d="M12 13l3-3"></path>
-                    <path d="M10 2h4"></path>
-                </svg>
-            </button>
-
-            <button class="btn-surface-toggle dock-icon-btn dock-tooltip" data-tip="Dark / Light Surface (L)">
-                <span class="w-4 h-4 rounded-full block transition-transform" style="background-color: var(--accent);"></span>
-            </button>
-
-            <button class="btn-hud-toggle dock-icon-btn dock-tooltip" data-tip="Toggle Controls">
-                <svg class="icon-menu w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                    <line x1="4" y1="7" x2="20" y2="7"></line>
-                    <line x1="4" y1="12" x2="20" y2="12"></line>
-                    <line x1="4" y1="17" x2="20" y2="17"></line>
-                </svg>
-                <svg class="icon-close w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
-            </button>
-        </div>
-
-        <!-- Timer Mode Mini-Dock: [ ⌂ Home | ● Surface | ☰/✕ Menu ] -->
-        <div id="dock-group-timer" class="hidden items-center gap-4">
-            <button class="btn-go-home dock-icon-btn dock-tooltip" data-tip="Back to Clock">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"></path>
-                </svg>
-            </button>
-
-            <button class="btn-surface-toggle dock-icon-btn dock-tooltip" data-tip="Dark / Light Surface (L)">
-                <span class="w-4 h-4 rounded-full block transition-transform" style="background-color: var(--accent);"></span>
-            </button>
-
-            <button class="btn-hud-toggle dock-icon-btn dock-tooltip" data-tip="Toggle Controls">
-                <svg class="icon-menu w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                    <line x1="4" y1="7" x2="20" y2="7"></line>
-                    <line x1="4" y1="12" x2="20" y2="12"></line>
-                    <line x1="4" y1="17" x2="20" y2="17"></line>
-                </svg>
-                <svg class="icon-close w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
-            </button>
-        </div>
-
-        <!-- Stopwatch Mode Mini-Dock: [ ⌂ Home | ● Surface | ▶/❚❚ | ↺ | ☰ Themes ] (Matches Screenshot 195936) -->
-        <div id="dock-group-stopwatch" class="hidden items-center gap-4">
-            <button class="btn-go-home dock-icon-btn dock-tooltip" data-tip="Back to Clock">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"></path>
-                </svg>
-            </button>
-
-            <button class="btn-surface-toggle dock-icon-btn dock-tooltip" data-tip="Dark / Light Surface (L)">
-                <span class="w-4 h-4 rounded-full block transition-transform" style="background-color: var(--accent);"></span>
-            </button>
-
-            <button id="btn-sw-play" class="dock-icon-btn dock-tooltip" data-tip="Start / Pause (Space)">
-                <svg id="icon-sw-play" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                </svg>
-                <svg id="icon-sw-pause" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="6" y="4" width="4" height="16"></rect>
-                    <rect x="14" y="4" width="4" height="16"></rect>
-                </svg>
-            </button>
-
-            <button id="btn-sw-reset" class="dock-icon-btn dock-tooltip" data-tip="Reset Stopwatch (R)">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
-                    <path d="M3 3v5h5"></path>
-                </svg>
-            </button>
-
-            <button class="btn-themes-open dock-icon-btn dock-tooltip" data-tip="Themes (T)">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                    <line x1="4" y1="7" x2="20" y2="7"></line>
-                    <line x1="4" y1="12" x2="20" y2="12"></line>
-                    <line x1="4" y1="17" x2="20" y2="17"></line>
-                </svg>
-            </button>
-        </div>
+    <nav id="bottom-mini-dock" class="hud-fade fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1 rounded-2xl glass-panel" aria-label="Mode Switcher">
+        <button id="btn-mode-clock" class="dock-icon-btn is-active" title="Clock Mode" aria-label="Clock Mode">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </button>
+        <button id="btn-mode-timer" class="dock-icon-btn" title="Countdown &amp; Pomodoro Timer" aria-label="Countdown Timer Mode">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
+        </button>
+        <button id="btn-mode-stopwatch" class="dock-icon-btn" title="Stopwatch Mode" aria-label="Stopwatch Mode">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>
+        </button>
+        <button id="btn-surface-toggle" class="dock-icon-btn" title="Flip Dark / Soft Ivory Light Surface (L)" aria-label="Toggle Dark or Light Surface">
+            <span class="w-4 h-4 rounded-full block" style="background-color: var(--accent);"></span>
+        </button>
+        <button id="btn-hud-toggle" class="dock-icon-btn" title="Show / Hide Control Card" aria-label="Toggle Controls">
+            <svg id="icon-hud-open" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+            <svg id="icon-hud-close" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>
+        </button>
     </nav>
 
     <!-- =====================================================================
-         BOTTOM-RIGHT FLOATING LO-FI FOCUS MINI-PLAYER (Matches Screenshot 195850)
+         FLOATING STOPWATCH LAPS DRAWER (BOTTOM-LEFT)
          ===================================================================== -->
-    <section id="lofi-player" class="lofi-player is-closed" aria-label="Lo-Fi Focus Audio Player">
-        <div class="lofi-visualizer-card">
-            <!-- Top Track Header -->
-            <div class="flex items-start justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                    <div class="w-7 h-7 rounded-full bg-amber-400/20 border border-amber-300/40 flex items-center justify-center shrink-0">
-                        <span class="w-2.5 h-2.5 rounded-full bg-amber-300"></span>
-                    </div>
-                    <div class="min-w-0">
-                        <p id="lofi-track-title" class="text-xs font-bold truncate text-white">Focus Waves — 30 Min Deep Work</p>
-                        <p id="lofi-track-sub" class="text-[10px] text-white/65 truncate">Synthesized Warm Rhodes &amp; Rain</p>
-                    </div>
-                </div>
-                <button id="btn-lofi-close" class="text-white/70 hover:text-white text-xs font-bold px-1.5 py-0.5 rounded">✕</button>
+    <aside id="lap-drawer" class="hidden glass-panel fixed bottom-16 left-4 z-30 w-[230px] max-h-[210px] rounded-2xl p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between border-b border-white/10 pb-1.5">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider" style="color: var(--accent);">Stopwatch Laps</span>
+            <button id="btn-clear-laps" class="text-[10px] font-bold opacity-70 hover:opacity-100 cursor-pointer">Clear</button>
+        </div>
+        <div id="lap-list" class="flex flex-col gap-1 overflow-y-auto text-xs font-mono pr-1"></div>
+    </aside>
+
+    <!-- =====================================================================
+         BOTTOM-RIGHT FLOATING OFFLINE LO-FI FOCUS SYNTH MINI-PLAYER
+         ===================================================================== -->
+    <aside id="lofi-mini-player" class="hidden glass-panel fixed bottom-16 right-4 z-30 w-[265px] rounded-3xl p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <span id="lofi-live-dot" class="w-2.5 h-2.5 rounded-full bg-stone-500"></span>
+                <span class="text-xs font-extrabold tracking-tight" style="color: var(--accent);">Lo-Fi Focus Synth</span>
             </div>
-
-            <!-- Center Play Button & Equalizer Bars -->
-            <div class="flex items-center justify-center gap-4 my-1">
-                <button id="btn-lofi-prev" class="text-white/70 hover:text-white p-1" title="Previous Station">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-                </button>
-
-                <button id="btn-lofi-play" class="w-11 h-11 rounded-full bg-white text-black flex items-center justify-center shadow-lg hover:scale-105 transition-transform" title="Play / Pause Lo-Fi">
-                    <svg id="icon-lofi-play" class="w-5 h-5 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                    <svg id="icon-lofi-pause" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-                </button>
-
-                <button id="btn-lofi-next" class="text-white/70 hover:text-white p-1" title="Next Station">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-                </button>
-            </div>
-
-            <!-- Bottom Equalizer & Volume Bar -->
-            <div class="flex items-center justify-between gap-2">
-                <div class="flex items-end gap-1 h-4">
-                    <span class="eq-bar" style="animation-delay: 0.0s;"></span>
-                    <span class="eq-bar" style="animation-delay: 0.2s;"></span>
-                    <span class="eq-bar" style="animation-delay: 0.4s;"></span>
-                    <span class="eq-bar" style="animation-delay: 0.1s;"></span>
-                    <span class="eq-bar" style="animation-delay: 0.35s;"></span>
-                </div>
-                <span class="text-[10px] font-semibold tracking-wider uppercase text-amber-300/90">Offline Web Audio</span>
-            </div>
+            <button id="btn-close-lofi" class="text-xs opacity-70 hover:opacity-100 px-1.5 py-0.5 cursor-pointer">✕</button>
         </div>
 
-        <!-- Bottom Footer Links Matching Screenshot -->
-        <div class="mt-2.5 px-1 flex items-center justify-between text-[11px] font-semibold">
-            <button id="btn-lofi-cycle-label" class="hover:underline truncate text-left" style="color: var(--accent);">
-                Next station →
+        <p class="text-[11px] opacity-75 leading-snug">
+            Offline warm Rhodes chords &amp; gentle brown-noise rain for distraction-free study.
+        </p>
+
+        <div class="flex items-center gap-2.5">
+            <button id="btn-lofi-play" class="min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold transition cursor-pointer" style="background-color: var(--accent-muted); color: var(--accent);">
+                Play Synth
             </button>
-            <span class="opacity-50 shrink-0 ml-2">brainfm groovy</span>
+            <input id="lofi-vol-slider" type="range" min="0" max="1" step="0.02" value="0.45" aria-label="Lo-Fi Volume" class="chrono-slider flex-1">
         </div>
-    </section>
 
-    <!-- Inline Modal for Desk Label / Shortcuts -->
-    <div id="modal-backdrop" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
-        <div class="bg-[#121316] border border-white/10 rounded-2xl p-5 w-full max-w-xs shadow-2xl text-sm text-white">
-            <div class="flex items-center justify-between mb-3">
-                <h3 id="modal-title" class="font-bold tracking-wide" style="color: var(--accent);">Desk Label</h3>
-                <button id="modal-close" class="opacity-60 hover:opacity-100 text-base font-bold px-1">✕</button>
+        <div class="flex items-center justify-between text-[11px] opacity-75 pt-0.5">
+            <button id="btn-lofi-rain-toggle" class="underline hover:opacity-100 cursor-pointer py-1">Rain: ON</button>
+            <span>Offline Web Audio</span>
+        </div>
+    </aside>
+
+    <!-- =====================================================================
+         CUSTOM COUNTDOWN DURATION MODAL (UP TO 99:59:59)
+         ===================================================================== -->
+    <div id="custom-timer-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
+        <div class="glass-panel w-full max-w-[350px] rounded-3xl p-5 flex flex-col gap-4" role="dialog" aria-modal="true" aria-labelledby="custom-timer-title">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 id="custom-timer-title" class="text-sm font-extrabold tracking-tight">Custom Countdown</h2>
+                    <p class="text-[11px] opacity-70">Set any duration up to 99h 59m 59s</p>
+                </div>
+                <button id="btn-close-custom-modal" class="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl hover:bg-white/10 text-xs font-bold cursor-pointer" title="Close">✕</button>
             </div>
-            <div id="modal-body"></div>
+
+            <!-- Hours / Minutes / Seconds Stepper Inputs -->
+            <div class="grid grid-cols-3 gap-2.5">
+                <!-- Hours (0-99) -->
+                <div class="flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border border-white/10 bg-black/15">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider opacity-70">Hours</span>
+                    <button type="button" data-stepper="hours" data-delta="1" class="stepper-btn w-full min-h-[34px] rounded-xl text-sm font-extrabold hover:bg-white/10 transition cursor-pointer">+</button>
+                    <input id="input-custom-hours" type="number" min="0" max="99" value="0" aria-label="Custom Hours" class="w-full text-center text-2xl font-extrabold bg-transparent outline-none tabular-nums" style="color: var(--accent); font-family: 'Roboto Condensed', sans-serif;">
+                    <button type="button" data-stepper="hours" data-delta="-1" class="stepper-btn w-full min-h-[34px] rounded-xl text-sm font-extrabold hover:bg-white/10 transition cursor-pointer">−</button>
+                </div>
+
+                <!-- Minutes (0-59) -->
+                <div class="flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border border-white/10 bg-black/15">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider opacity-70">Minutes</span>
+                    <button type="button" data-stepper="minutes" data-delta="1" class="stepper-btn w-full min-h-[34px] rounded-xl text-sm font-extrabold hover:bg-white/10 transition cursor-pointer">+</button>
+                    <input id="input-custom-minutes" type="number" min="0" max="59" value="25" aria-label="Custom Minutes" class="w-full text-center text-2xl font-extrabold bg-transparent outline-none tabular-nums" style="color: var(--accent); font-family: 'Roboto Condensed', sans-serif;">
+                    <button type="button" data-stepper="minutes" data-delta="-1" class="stepper-btn w-full min-h-[34px] rounded-xl text-sm font-extrabold hover:bg-white/10 transition cursor-pointer">−</button>
+                </div>
+
+                <!-- Seconds (0-59) -->
+                <div class="flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border border-white/10 bg-black/15">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider opacity-70">Seconds</span>
+                    <button type="button" data-stepper="seconds" data-delta="1" class="stepper-btn w-full min-h-[34px] rounded-xl text-sm font-extrabold hover:bg-white/10 transition cursor-pointer">+</button>
+                    <input id="input-custom-seconds" type="number" min="0" max="59" value="0" aria-label="Custom Seconds" class="w-full text-center text-2xl font-extrabold bg-transparent outline-none tabular-nums" style="color: var(--accent); font-family: 'Roboto Condensed', sans-serif;">
+                    <button type="button" data-stepper="seconds" data-delta="-1" class="stepper-btn w-full min-h-[34px] rounded-xl text-sm font-extrabold hover:bg-white/10 transition cursor-pointer">−</button>
+                </div>
+            </div>
+
+            <!-- Quick-Add Duration Chips -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider opacity-70">
+                    <span>Quick Add</span>
+                    <button type="button" id="btn-custom-zero" class="underline hover:opacity-100 cursor-pointer">Reset 00:00:00</button>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" data-add-sec="900" class="quick-add-chip min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold border border-white/15 hover:opacity-100 opacity-85 transition cursor-pointer">+15m</button>
+                    <button type="button" data-add-sec="1800" class="quick-add-chip min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold border border-white/15 hover:opacity-100 opacity-85 transition cursor-pointer">+30m</button>
+                    <button type="button" data-add-sec="3600" class="quick-add-chip min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold border border-white/15 hover:opacity-100 opacity-85 transition cursor-pointer">+1h</button>
+                    <button type="button" data-add-sec="10800" class="quick-add-chip min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold border border-white/15 hover:opacity-100 opacity-85 transition cursor-pointer">+3h</button>
+                    <button type="button" data-add-sec="21600" class="quick-add-chip min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold border border-white/15 hover:opacity-100 opacity-85 transition cursor-pointer">+6h</button>
+                    <button type="button" data-add-sec="43200" class="quick-add-chip min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold border border-white/15 hover:opacity-100 opacity-85 transition cursor-pointer">+12h</button>
+                    <button type="button" data-add-sec="86400" class="quick-add-chip min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold border border-white/15 hover:opacity-100 opacity-85 transition cursor-pointer">+24h</button>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="grid grid-cols-2 gap-2 pt-1">
+                <button type="button" id="btn-cancel-custom-timer" class="min-h-[42px] rounded-xl text-xs font-bold border border-white/15 opacity-80 hover:opacity-100 transition cursor-pointer">
+                    Cancel
+                </button>
+                <button type="button" id="btn-apply-custom-timer" class="min-h-[42px] rounded-xl text-xs font-extrabold transition cursor-pointer" style="background-color: var(--accent-muted); color: var(--accent);">
+                    Set Timer
+                </button>
+            </div>
         </div>
     </div>
 
-    <!-- Subtle Floating Status Toast -->
-    <div id="toast-box" class="fixed top-5 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full text-xs font-semibold opacity-0 pointer-events-none transition-opacity duration-200 z-50 shadow-lg" style="background-color: var(--ui-bg); border: 1px solid var(--ui-border); color: var(--accent);">
-    </div>
+    <!-- =====================================================================
+         SUBTLE TOAST NOTIFICATION
+         ===================================================================== -->
+    <div id="toast-banner" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full glass-panel text-xs font-bold opacity-0 pointer-events-none transition-opacity duration-300" style="color: var(--accent);"></div>
 
-  </div>
+    <script>
+        /* =====================================================================
+           SAFE STORAGE, CLAMPING & URL QUERY HELPERS
+           ===================================================================== */
+        const safeStorage = {
+            get(key, fallback) {
+                try {
+                    const val = localStorage.getItem(key);
+                    return val !== null ? JSON.parse(val) : fallback;
+                } catch (_) {
+                    return fallback;
+                }
+            },
+            set(key, val) {
+                try {
+                    localStorage.setItem(key, JSON.stringify(val));
+                } catch (_) {}
+            }
+        };
 
-  <!-- Clock engine -->
-  <script src="engine.js"></script>
+        function clamp(num, min, max) {
+            const n = Number(num);
+            if (!Number.isFinite(n)) return min;
+            return Math.min(Math.max(n, min), max);
+        }
+
+        function pad2(num) {
+            const safe = clamp(Math.floor(num), 0, 99);
+            return safe < 10 ? '0' + safe : String(safe);
+        }
+
+        function parseInitialUrlParams() {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const rawMin = params.has('min') ? clamp(params.get('min'), 1, 5999) : null;
+                const rawDurationSec = params.has('dur')
+                    ? clamp(params.get('dur'), 1, 359999)
+                    : (params.has('sec') && Number(params.get('sec')) > 1 ? clamp(params.get('sec'), 1, 359999) : null);
+
+                return {
+                    mode: ['clock', 'timer', 'stopwatch'].includes(params.get('mode')) ? params.get('mode') : null,
+                    min: rawMin,
+                    durationSec: rawDurationSec,
+                    theme: params.get('theme') || null,
+                    surface: ['dark', 'light'].includes(params.get('surface')) ? params.get('surface') : null,
+                    sec: params.has('sec') && ['0', '1'].includes(params.get('sec')) ? params.get('sec') === '1' : null,
+                    label: params.get('label') || null
+                };
+            } catch (_) {
+                return {};
+            }
+        }
+
+        /* =====================================================================
+           12 SPLIT-CIRCLE ACCENT SWATCHES & 3 CLASSIC PRESETS
+           ===================================================================== */
+        const ACCENT_SWATCHES = [
+            { id: 'silver',     name: 'Mono Silver',     dark: '#e5e7eb', light: '#374151', chip: '#d1d5db' },
+            { id: 'sage',       name: 'Sage Green',      dark: '#bbf7d0', light: '#166534', chip: '#bbf7d0' },
+            { id: 'periwinkle', name: 'Periwinkle Blue', dark: '#c7d2fe', light: '#3730a3', chip: '#c7d2fe' },
+            { id: 'coral',      name: 'Coral Pink',      dark: '#fda4af', light: '#9f1239', chip: '#fda4af' },
+            { id: 'peach',      name: 'Warm Peach',      dark: '#fdba74', light: '#9a3412', chip: '#fdba74' },
+            { id: 'sky',        name: 'Sky Blue',        dark: '#bae6fd', light: '#075985', chip: '#bae6fd' },
+            { id: 'gold',       name: 'Golden Yellow',   dark: '#ffd447', light: '#9a6b00', chip: '#ffd447' },
+            { id: 'lavender',   name: 'Soft Lavender',   dark: '#f3e8ff', light: '#6b21a8', chip: '#e9d5ff' },
+            { id: 'mint',       name: 'Mint Ice',        dark: '#a7f3d0', light: '#065f46', chip: '#a7f3d0' },
+            { id: 'teal',       name: 'Ocean Teal',      dark: '#5eead4', light: '#115e59', chip: '#5eead4' },
+            { id: 'rose',       name: 'Blush Rose',      dark: '#f9a8d4', light: '#9d174d', chip: '#f9a8d4' },
+            { id: 'taupe',      name: 'Warm Taupe',      dark: '#d6cbb5', light: '#5c4d3c', chip: '#c7b99e' }
+        ];
+
+        const CLASSIC_PRESETS = {
+            oled: {
+                name: 'OLED Pitch Black',
+                surface: 'dark',
+                bgPage: '#000000',
+                bgCard: '#0c0c0e',
+                bgCardBottom: '#08080a',
+                crease: '#000000',
+                hinge: '#1f1f24',
+                accent: '#ffffff',
+                border: 'rgba(255,255,255,0.08)',
+                panelBg: 'rgba(12,12,14,0.9)',
+                panelBorder: 'rgba(255,255,255,0.14)',
+                textUi: '#ffffff'
+            },
+            slate: {
+                name: 'Slate Dark',
+                surface: 'dark',
+                bgPage: '#0f172a',
+                bgCard: '#1e293b',
+                bgCardBottom: '#192334',
+                crease: '#0f172a',
+                hinge: '#334155',
+                accent: '#f8fafc',
+                border: 'rgba(255,255,255,0.08)',
+                panelBg: 'rgba(30,41,59,0.9)',
+                panelBorder: 'rgba(255,255,255,0.14)',
+                textUi: '#f8fafc'
+            },
+            paper: {
+                name: 'Warm Paper',
+                surface: 'light',
+                bgPage: '#ebe5d8',
+                bgCard: '#f7f3ea',
+                bgCardBottom: '#efeadd',
+                crease: '#e2dacb',
+                hinge: '#c5bcab',
+                accent: '#1c1917',
+                border: 'rgba(0,0,0,0.07)',
+                panelBg: 'rgba(247,243,234,0.92)',
+                panelBorder: 'rgba(0,0,0,0.12)',
+                textUi: '#1c1917'
+            }
+        };
+
+        /* =====================================================================
+           WEB AUDIO SYNTHESIZER (FLIP CLICK, COMPLETION CHIME & OFFLINE LO-FI)
+           ===================================================================== */
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.soundEnabled = safeStorage.get('chronoflap_sound', true);
+                this.lofiPlaying = false;
+                this.lofiRainOn = true;
+                this.lofiVolume = 0.45;
+                this.lofiGain = null;
+                this.rainNode = null;
+                this.rainGain = null;
+                this.chordTimer = null;
+                this.chordStep = 0;
+            }
+
+            ensureContext() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+                return this.ctx;
+            }
+
+            playFlipClick() {
+                if (!this.soundEnabled) return;
+                const ctx = this.ensureContext();
+                if (!ctx) return;
+
+                try {
+                    const now = ctx.currentTime;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(240, now);
+                    osc.frequency.exponentialRampToValueAtTime(52, now + 0.032);
+
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.036);
+                } catch (_) {}
+            }
+
+            playCompletionChime() {
+                const ctx = this.ensureContext();
+                if (!ctx) return;
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((freq, idx) => {
+                    try {
+                        const start = ctx.currentTime + idx * 0.16;
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, start);
+                        gain.gain.setValueAtTime(0.001, start);
+                        gain.gain.linearRampToValueAtTime(0.14, start + 0.03);
+                        gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.75);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(start);
+                        osc.stop(start + 0.78);
+                    } catch (_) {}
+                });
+            }
+
+            toggleLofi() {
+                if (this.lofiPlaying) {
+                    this.stopLofi();
+                } else {
+                    this.startLofi();
+                }
+                return this.lofiPlaying;
+            }
+
+            startLofi() {
+                const ctx = this.ensureContext();
+                if (!ctx || this.lofiPlaying) return;
+
+                this.lofiPlaying = true;
+                this.lofiGain = ctx.createGain();
+                this.lofiGain.gain.setValueAtTime(this.lofiVolume * 0.35, ctx.currentTime);
+                this.lofiGain.connect(ctx.destination);
+
+                // Soft brown-noise rain generator
+                const bufferSize = ctx.sampleRate * 2;
+                const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                let lastOut = 0.0;
+                for (let i = 0; i < bufferSize; i++) {
+                    const white = Math.random() * 2 - 1;
+                    data[i] = (lastOut + 0.02 * white) / 1.02;
+                    lastOut = data[i];
+                    data[i] *= 2.8;
+                }
+
+                const noise = ctx.createBufferSource();
+                noise.buffer = buffer;
+                noise.loop = true;
+
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 650;
+
+                this.rainGain = ctx.createGain();
+                this.rainGain.gain.value = this.lofiRainOn ? 0.28 : 0;
+
+                noise.connect(filter);
+                filter.connect(this.rainGain);
+                this.rainGain.connect(this.lofiGain);
+                noise.start();
+                this.rainNode = noise;
+
+                // Warm Rhodes-style ambient jazz chords (Fmaj7 -> Em7 -> Dm7 -> Cmaj7)
+                const chords = [
+                    [174.61, 220.00, 261.63, 329.63],
+                    [164.81, 196.00, 246.94, 293.66],
+                    [146.83, 174.61, 220.00, 261.63],
+                    [130.81, 164.81, 196.00, 246.94]
+                ];
+
+                const triggerChord = () => {
+                    if (!this.lofiPlaying || !this.ctx) return;
+                    const chord = chords[this.chordStep % chords.length];
+                    this.chordStep++;
+                    const now = this.ctx.currentTime;
+
+                    chord.forEach((freq) => {
+                        const osc = this.ctx.createOscillator();
+                        const lp = this.ctx.createBiquadFilter();
+                        const env = this.ctx.createGain();
+
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, now);
+
+                        lp.type = 'lowpass';
+                        lp.frequency.setValueAtTime(720, now);
+
+                        env.gain.setValueAtTime(0.001, now);
+                        env.gain.linearRampToValueAtTime(0.11, now + 0.45);
+                        env.gain.exponentialRampToValueAtTime(0.001, now + 3.6);
+
+                        osc.connect(lp);
+                        lp.connect(env);
+                        env.connect(this.lofiGain);
+
+                        osc.start(now);
+                        osc.stop(now + 3.7);
+                    });
+                };
+
+                triggerChord();
+                this.chordTimer = setInterval(triggerChord, 3800);
+            }
+
+            stopLofi() {
+                this.lofiPlaying = false;
+                if (this.chordTimer) {
+                    clearInterval(this.chordTimer);
+                    this.chordTimer = null;
+                }
+                if (this.rainNode) {
+                    try { this.rainNode.stop(); } catch (_) {}
+                    this.rainNode = null;
+                }
+            }
+
+            setLofiVolume(val) {
+                this.lofiVolume = clamp(val, 0, 1);
+                if (this.lofiGain && this.ctx) {
+                    this.lofiGain.gain.setTargetAtTime(this.lofiVolume * 0.35, this.ctx.currentTime, 0.05);
+                }
+            }
+
+            toggleRain() {
+                this.lofiRainOn = !this.lofiRainOn;
+                if (this.rainGain && this.ctx) {
+                    this.rainGain.gain.setTargetAtTime(this.lofiRainOn ? 0.28 : 0, this.ctx.currentTime, 0.05);
+                }
+                return this.lofiRainOn;
+            }
+        }
+
+        /* =====================================================================
+           DETERMINISTIC SPLIT-FLAP ANIMATION UNIT (NO OVERLAP / NO DESYNC)
+           ===================================================================== */
+        class FlipUnit {
+            constructor(el, initialValue = '00') {
+                this.el = el;
+                this.topText = el.querySelector('.flap-top .flap-digit');
+                this.bottomText = el.querySelector('.flap-bottom .flap-digit');
+                this.currentValue = initialValue;
+                this.activeFlaps = [];
+                this.animations = [];
+                this.renderStatic(initialValue);
+            }
+
+            renderStatic(val) {
+                this.topText.textContent = val;
+                this.bottomText.textContent = val;
+            }
+
+            cancelAndSnap(targetVal) {
+                this.animations.forEach(anim => {
+                    try { anim.cancel(); } catch (_) {}
+                });
+                this.animations = [];
+                this.activeFlaps.forEach(node => node.remove());
+                this.activeFlaps = [];
+                if (targetVal !== null && targetVal !== undefined) {
+                    this.currentValue = targetVal;
+                    this.renderStatic(targetVal);
+                }
+            }
+
+            setValue(nextVal, animate = true) {
+                const normalized = String(nextVal);
+                if (normalized === this.currentValue && this.activeFlaps.length === 0) {
+                    return false;
+                }
+
+                // Cancel any unfinished animation immediately so rapid ticks never overlap
+                const prevVal = this.currentValue;
+                this.cancelAndSnap(null);
+                this.currentValue = normalized;
+
+                if (!animate || prevVal === normalized) {
+                    this.renderStatic(normalized);
+                    return false;
+                }
+
+                // Static top immediately shows new digit; static bottom stays on old digit until bottom flap lands
+                this.topText.textContent = normalized;
+                this.bottomText.textContent = prevVal;
+
+                const topFlap = document.createElement('div');
+                topFlap.className = 'flap-half flap-top flap-anim-top';
+                topFlap.innerHTML = `<span class="flap-digit">${prevVal}</span>`;
+
+                const bottomFlap = document.createElement('div');
+                bottomFlap.className = 'flap-half flap-bottom flap-anim-bottom';
+                bottomFlap.innerHTML = `<span class="flap-digit">${normalized}</span>`;
+
+                this.el.appendChild(topFlap);
+                this.el.appendChild(bottomFlap);
+                this.activeFlaps = [topFlap, bottomFlap];
+
+                if (typeof topFlap.animate === 'function') {
+                    const animTop = topFlap.animate(
+                        [{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(-90deg)' }],
+                        { duration: 150, easing: 'ease-in', fill: 'forwards' }
+                    );
+                    const animBottom = bottomFlap.animate(
+                        [{ transform: 'rotateX(90deg)' }, { transform: 'rotateX(0deg)' }],
+                        { duration: 160, delay: 145, easing: 'ease-out', fill: 'forwards' }
+                    );
+
+                    this.animations = [animTop, animBottom];
+                    animBottom.onfinish = () => {
+                        this.bottomText.textContent = normalized;
+                        this.cancelAndSnap(normalized);
+                    };
+                } else {
+                    this.cancelAndSnap(normalized);
+                }
+
+                return true;
+            }
+        }
+
+        /* =====================================================================
+           SCREEN WAKE LOCK MANAGER (KEEPS PHONE & DESKTOP DISPLAY AWAKE)
+           ===================================================================== */
+        class WakeLockManager {
+            constructor() {
+                this.enabled = true;
+                this.sentinel = null;
+            }
+
+            async request() {
+                if (!this.enabled || !('wakeLock' in navigator)) return;
+                try {
+                    if (!this.sentinel) {
+                        this.sentinel = await navigator.wakeLock.request('screen');
+                        this.sentinel.addEventListener('release', () => {
+                            this.sentinel = null;
+                        });
+                    }
+                } catch (_) {}
+            }
+
+            async release() {
+                if (this.sentinel) {
+                    try { await this.sentinel.release(); } catch (_) {}
+                    this.sentinel = null;
+                }
+            }
+
+            toggle() {
+                this.enabled = !this.enabled;
+                if (this.enabled) {
+                    this.request();
+                } else {
+                    this.release();
+                }
+                return this.enabled;
+            }
+        }
+
+        /* =====================================================================
+           APPLICATION STATE & CONTROLLER
+           ===================================================================== */
+        const urlOverrides = parseInitialUrlParams();
+        const soundEngine = new SoundEngine();
+        const wakeLockManager = new WakeLockManager();
+
+        const todayKey = new Date().toISOString().slice(0, 10);
+        const savedPomoStats = safeStorage.get('chronoflap_pomo_stats', { date: todayKey, count: 0 });
+        const initialFocusCount = savedPomoStats.date === todayKey ? savedPomoStats.count : 0;
+
+        const MAX_TIMER_SECONDS = 359999; // 99 hours, 59 minutes, 59 seconds
+        const initialTimerSec = urlOverrides.durationSec
+            ? clamp(urlOverrides.durationSec, 1, MAX_TIMER_SECONDS)
+            : urlOverrides.min
+                ? clamp(urlOverrides.min * 60, 1, MAX_TIMER_SECONDS)
+                : 25 * 60;
+
+        const state = {
+            mode: urlOverrides.mode || 'clock', // 'clock' | 'timer' | 'stopwatch'
+            surface: urlOverrides.surface || safeStorage.get('chronoflap_surface', 'dark'),
+            accentId: ACCENT_SWATCHES.some(s => s.id === urlOverrides.theme)
+                ? urlOverrides.theme
+                : safeStorage.get('chronoflap_accent', 'gold'),
+            presetId: CLASSIC_PRESETS[urlOverrides.theme]
+                ? urlOverrides.theme
+                : (urlOverrides.theme ? null : safeStorage.get('chronoflap_preset', null)),
+            scale: safeStorage.get('chronoflap_scale', 1),
+            brightness: safeStorage.get('chronoflap_brightness', 1),
+            oledShift: safeStorage.get('chronoflap_oled_shift', false),
+            is24Hour: safeStorage.get('chronoflap_24h', false),
+            showSeconds: urlOverrides.sec !== null ? urlOverrides.sec : safeStorage.get('chronoflap_sec', false),
+            deskLabel: urlOverrides.label !== null ? urlOverrides.label : safeStorage.get('chronoflap_label', ''),
+            minimalMode: false,
+            hudOpen: true,
+            activePopover: null, // 'themes' | 'settings' | 'help' | null
+            customModalOpen: false,
+
+            // Pomodoro & Countdown Timer State
+            pomoStage: initialTimerSec === 25 * 60 ? 'focus' : initialTimerSec === 5 * 60 ? 'short' : initialTimerSec === 15 * 60 ? 'long' : 'custom',
+            pomoAutoCycle: safeStorage.get('chronoflap_pomo_auto', false),
+            pomoCompletedToday: initialFocusCount,
+            timerMinutes: Math.max(1, Math.round(initialTimerSec / 60)),
+            timerInitialSec: initialTimerSec,
+            timerRemainingSec: initialTimerSec,
+            timerRunning: false,
+            timerLastTick: null,
+
+            // Stopwatch & Laps State
+            swElapsedMs: 0,
+            swRunning: false,
+            swLastTick: null,
+            swLaps: []
+        };
+
+        const dom = {
+            metaThemeColor: document.getElementById('meta-theme-color'),
+            deskLabelBanner: document.getElementById('desk-label-banner'),
+            pomoStatusChip: document.getElementById('pomo-status-chip'),
+            clockStage: document.getElementById('clock-stage'),
+            unit1: document.getElementById('unit-1'),
+            unit2: document.getElementById('unit-2'),
+            unit3: document.getElementById('unit-3'),
+            ampmBadge: document.getElementById('ampm-badge'),
+
+            centerHud: document.getElementById('center-hud'),
+            themesPopover: document.getElementById('themes-popover'),
+            settingsPopover: document.getElementById('settings-popover'),
+            helpPopover: document.getElementById('help-popover'),
+            swatchGrid: document.getElementById('swatch-grid'),
+
+            customTimerModal: document.getElementById('custom-timer-modal'),
+            inputCustomHours: document.getElementById('input-custom-hours'),
+            inputCustomMinutes: document.getElementById('input-custom-minutes'),
+            inputCustomSeconds: document.getElementById('input-custom-seconds'),
+
+            inputDeskLabel: document.getElementById('input-desk-label'),
+            brightnessSlider: document.getElementById('brightness-slider'),
+            brightnessValLbl: document.getElementById('brightness-val-lbl'),
+            btnOledShift: document.getElementById('btn-oled-shift'),
+            btnCopyShareUrl: document.getElementById('btn-copy-share-url'),
+
+            controlsClock: document.getElementById('controls-clock'),
+            controlsTimer: document.getElementById('controls-timer'),
+            controlsStopwatch: document.getElementById('controls-stopwatch'),
+
+            scaleSliders: [
+                document.getElementById('scale-slider-clock'),
+                document.getElementById('scale-slider-timer'),
+                document.getElementById('scale-slider-sw')
+            ],
+
+            lbl12h: document.getElementById('lbl-12h'),
+            lbl24h: document.getElementById('lbl-24h'),
+            btnFormatToggle: document.getElementById('btn-format-toggle'),
+            formatKnob: document.getElementById('format-knob'),
+
+            pomoStageBtns: document.querySelectorAll('.pomo-stage-btn'),
+            btnPomoAutoCycle: document.getElementById('btn-pomo-autocycle'),
+            timerDurationSlider: document.getElementById('timer-duration-slider'),
+            timerPresetLbls: document.querySelectorAll('.timer-preset-lbl'),
+
+            btnModeClock: document.getElementById('btn-mode-clock'),
+            btnModeTimer: document.getElementById('btn-mode-timer'),
+            btnModeStopwatch: document.getElementById('btn-mode-stopwatch'),
+
+            btnWakeLockToggle: document.getElementById('btn-wakelock-toggle'),
+            btnMinimalToggle: document.getElementById('btn-minimal-toggle'),
+
+            btnHudToggle: document.getElementById('btn-hud-toggle'),
+            iconHudOpen: document.getElementById('icon-hud-open'),
+            iconHudClose: document.getElementById('icon-hud-close'),
+
+            lapDrawer: document.getElementById('lap-drawer'),
+            lapList: document.getElementById('lap-list'),
+
+            lofiMiniPlayer: document.getElementById('lofi-mini-player'),
+            btnLofiPlay: document.getElementById('btn-lofi-play'),
+            lofiLiveDot: document.getElementById('lofi-live-dot'),
+            lofiVolSlider: document.getElementById('lofi-vol-slider'),
+            btnLofiRainToggle: document.getElementById('btn-lofi-rain-toggle'),
+
+            toast: document.getElementById('toast-banner')
+        };
+
+        const units = {
+            u1: new FlipUnit(dom.unit1, '12'),
+            u2: new FlipUnit(dom.unit2, '00'),
+            u3: new FlipUnit(dom.unit3, '00')
+        };
+
+        let toastTimer = null;
+        function showToast(msg) {
+            dom.toast.textContent = msg;
+            dom.toast.style.opacity = '1';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                dom.toast.style.opacity = '0';
+            }, 2100);
+        }
+
+        function hexToRgba(hex, alpha) {
+            const clean = hex.replace('#', '');
+            const r = parseInt(clean.substring(0, 2), 16);
+            const g = parseInt(clean.substring(2, 4), 16);
+            const b = parseInt(clean.substring(4, 6), 16);
+            return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+        }
+
+        function copyShareableSetupUrl() {
+            const url = new URL(window.location.href);
+            url.searchParams.set('mode', state.mode);
+            url.searchParams.set('theme', state.presetId || state.accentId);
+            url.searchParams.set('surface', state.surface);
+            url.searchParams.set('sec', state.showSeconds ? '1' : '0');
+            if (state.mode === 'timer') {
+                url.searchParams.set('dur', String(state.timerInitialSec));
+                if (state.timerInitialSec % 60 === 0) {
+                    url.searchParams.set('min', String(Math.floor(state.timerInitialSec / 60)));
+                } else {
+                    url.searchParams.delete('min');
+                }
+            } else {
+                url.searchParams.delete('dur');
+                url.searchParams.delete('min');
+            }
+            if (state.deskLabel) {
+                url.searchParams.set('label', state.deskLabel);
+            } else {
+                url.searchParams.delete('label');
+            }
+
+            const shareStr = url.toString();
+            try {
+                window.history.replaceState({}, '', shareStr);
+            } catch (_) {}
+
+            const tempArea = document.createElement('textarea');
+            tempArea.value = shareStr;
+            tempArea.style.position = 'fixed';
+            tempArea.style.opacity = '0';
+            document.body.appendChild(tempArea);
+            tempArea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Shareable Setup URL Copied!');
+            } catch (_) {
+                showToast('URL Updated in Address Bar');
+            }
+            document.body.removeChild(tempArea);
+        }
+
+        function applyTheme() {
+            const root = document.documentElement.style;
+            const labelEl = document.getElementById('active-theme-name');
+
+            if (state.presetId && CLASSIC_PRESETS[state.presetId]) {
+                const p = CLASSIC_PRESETS[state.presetId];
+                root.setProperty('--bg-page', p.bgPage);
+                root.setProperty('--bg-card', p.bgCard);
+                root.setProperty('--bg-card-bottom', p.bgCardBottom);
+                root.setProperty('--crease-color', p.crease);
+                root.setProperty('--hinge-color', p.hinge);
+                root.setProperty('--accent', p.accent);
+                root.setProperty('--accent-muted', hexToRgba(p.accent, 0.16));
+                root.setProperty('--border-card', p.border);
+                root.setProperty('--panel-bg', p.panelBg);
+                root.setProperty('--panel-border', p.panelBorder);
+                root.setProperty('--text-ui', p.textUi);
+                dom.metaThemeColor.setAttribute('content', p.bgPage);
+                labelEl.textContent = p.name;
+            } else {
+                const swatch = ACCENT_SWATCHES.find(s => s.id === state.accentId) || ACCENT_SWATCHES[6];
+                const isLight = state.surface === 'light';
+                const accentColor = isLight ? swatch.light : swatch.dark;
+
+                root.setProperty('--bg-page', isLight ? '#fdfbf2' : '#0a0a0c');
+                root.setProperty('--bg-card', isLight ? '#fdf6df' : '#141518');
+                root.setProperty('--bg-card-bottom', isLight ? '#f9f0d2' : '#111215');
+                root.setProperty('--crease-color', isLight ? '#fdfbf2' : '#09090b');
+                root.setProperty('--hinge-color', isLight ? '#e4dbc0' : '#26282e');
+                root.setProperty('--accent', accentColor);
+                root.setProperty('--accent-muted', hexToRgba(accentColor, isLight ? 0.15 : 0.17));
+                root.setProperty('--border-card', isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)');
+                root.setProperty('--panel-bg', isLight ? 'rgba(253, 250, 238, 0.9)' : 'rgba(18, 19, 23, 0.88)');
+                root.setProperty('--panel-border', isLight ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.11)');
+                root.setProperty('--text-ui', isLight ? '#2b2415' : '#f4f4f6');
+                dom.metaThemeColor.setAttribute('content', isLight ? '#fdfbf2' : '#0a0a0c');
+                labelEl.textContent = `${swatch.name} (${isLight ? 'Ivory' : 'Dark'})`;
+            }
+
+            document.querySelectorAll('.swatch-btn').forEach(btn => {
+                btn.classList.toggle('is-selected', !state.presetId && btn.dataset.swatchId === state.accentId);
+            });
+        }
+
+        function buildSwatchGrid() {
+            dom.swatchGrid.innerHTML = '';
+            ACCENT_SWATCHES.forEach(sw => {
+                const btn = document.createElement('button');
+                btn.className = 'swatch-btn';
+                btn.dataset.swatchId = sw.id;
+                btn.title = sw.name;
+                btn.setAttribute('aria-label', sw.name);
+
+                const circle = document.createElement('span');
+                circle.className = 'swatch-circle';
+                circle.style.background = `linear-gradient(90deg, #ffffff 50%, ${sw.chip} 50%)`;
+
+                btn.appendChild(circle);
+                btn.addEventListener('click', () => {
+                    state.presetId = null;
+                    state.accentId = sw.id;
+                    safeStorage.set('chronoflap_preset', null);
+                    safeStorage.set('chronoflap_accent', sw.id);
+                    applyTheme();
+                });
+                dom.swatchGrid.appendChild(btn);
+            });
+        }
+
+        /* =====================================================================
+           POMODORO, CUSTOM DURATION & DISPLAY RENDERING LOGIC
+           ===================================================================== */
+        function formatDurationHuman(totalSec) {
+            const hrs = Math.floor(totalSec / 3600);
+            const mins = Math.floor((totalSec % 3600) / 60);
+            const secs = totalSec % 60;
+            const parts = [];
+            if (hrs > 0) parts.push(`${hrs}h`);
+            if (mins > 0) parts.push(`${mins}m`);
+            if (secs > 0 || parts.length === 0) parts.push(`${secs}s`);
+            return parts.join(' ');
+        }
+
+        function updatePomoUI() {
+            const stageNames = {
+                focus: 'FOCUS',
+                short: 'SHORT BREAK',
+                long: 'LONG BREAK',
+                custom: `CUSTOM • ${formatDurationHuman(state.timerInitialSec).toUpperCase()}`
+            };
+            dom.pomoStatusChip.textContent = `${stageNames[state.pomoStage] || 'FOCUS'} • ${state.pomoCompletedToday} DONE`;
+            dom.pomoStatusChip.classList.toggle('hidden', state.mode !== 'timer');
+
+            dom.pomoStageBtns.forEach(btn => {
+                const active = btn.dataset.pomoStage === state.pomoStage;
+                btn.classList.toggle('is-active', active);
+                btn.classList.toggle('opacity-75', !active);
+                btn.style.backgroundColor = active ? 'var(--accent-muted)' : 'transparent';
+            });
+
+            dom.btnPomoAutoCycle.textContent = state.pomoAutoCycle ? 'Auto-Cycle: ON' : 'Auto-Cycle: OFF';
+            dom.btnPomoAutoCycle.classList.toggle('is-active', state.pomoAutoCycle);
+        }
+
+        function setPomodoroStage(stage, autoStart = false) {
+            state.pomoStage = stage;
+            const stageDurations = { focus: 25, short: 5, long: 15 };
+            const mins = stageDurations[stage] || state.timerMinutes;
+            setTimerDuration(mins, false);
+            updatePomoUI();
+
+            if (autoStart) {
+                state.timerRunning = true;
+                state.timerLastTick = performance.now();
+                updatePlayPauseIcons();
+            }
+        }
+
+        function openCustomTimerModal() {
+            const baseSec = state.timerRemainingSec > 0 ? state.timerRemainingSec : state.timerInitialSec;
+            const hrs = clamp(Math.floor(baseSec / 3600), 0, 99);
+            const mins = clamp(Math.floor((baseSec % 3600) / 60), 0, 59);
+            const secs = clamp(baseSec % 60, 0, 59);
+
+            dom.inputCustomHours.value = hrs;
+            dom.inputCustomMinutes.value = mins;
+            dom.inputCustomSeconds.value = secs;
+
+            state.customModalOpen = true;
+            dom.customTimerModal.classList.remove('hidden');
+            clearTimeout(idleTimer);
+            document.body.classList.remove('ui-hidden');
+
+            setTimeout(() => {
+                dom.inputCustomHours.focus();
+                dom.inputCustomHours.select();
+            }, 30);
+        }
+
+        function closeCustomTimerModal() {
+            state.customModalOpen = false;
+            dom.customTimerModal.classList.add('hidden');
+            scheduleAutoHide();
+        }
+
+        function setCustomTimerSeconds(totalSeconds, closeModal = true) {
+            const clampedSec = clamp(Math.floor(totalSeconds), 1, MAX_TIMER_SECONDS);
+            state.timerInitialSec = clampedSec;
+            state.timerRemainingSec = clampedSec;
+            state.timerMinutes = Math.max(1, Math.round(clampedSec / 60));
+            state.timerRunning = false;
+            state.timerLastTick = null;
+
+            // Automatically enable 3-card HH:MM:SS format when duration is >= 60 minutes (3600s)
+            if (clampedSec >= 3600 && !state.showSeconds) {
+                state.showSeconds = true;
+                safeStorage.set('chronoflap_sec', true);
+                document.querySelectorAll('.btn-sec-toggle').forEach(btn => {
+                    btn.classList.add('is-active');
+                });
+                syncTimerSliderRange();
+            }
+
+            const maxSliderMins = state.showSeconds ? 180 : 60;
+            dom.timerDurationSlider.value = clamp(Math.round(clampedSec / 60), 1, maxSliderMins);
+            dom.timerPresetLbls.forEach(lbl => {
+                const isMatch = clampedSec % 60 === 0 && Number(lbl.dataset.mins) === clampedSec / 60;
+                lbl.classList.toggle('opacity-100', isMatch);
+                lbl.classList.toggle('opacity-65', !isMatch);
+            });
+
+            if (clampedSec === 25 * 60) {
+                state.pomoStage = 'focus';
+            } else if (clampedSec === 5 * 60) {
+                state.pomoStage = 'short';
+            } else if (clampedSec === 15 * 60) {
+                state.pomoStage = 'long';
+            } else {
+                state.pomoStage = 'custom';
+            }
+
+            updatePomoUI();
+            updatePlayPauseIcons();
+            units.u1.cancelAndSnap(null);
+            units.u2.cancelAndSnap(null);
+            units.u3.cancelAndSnap(null);
+            updateDisplay(false);
+
+            if (closeModal) {
+                closeCustomTimerModal();
+                showToast(`Timer Set: ${formatDurationHuman(clampedSec)}`);
+            }
+        }
+
+        function applyCustomTimerFromInputs() {
+            const hrs = clamp(parseInt(dom.inputCustomHours.value, 10) || 0, 0, 99);
+            const mins = clamp(parseInt(dom.inputCustomMinutes.value, 10) || 0, 0, 59);
+            const secs = clamp(parseInt(dom.inputCustomSeconds.value, 10) || 0, 0, 59);
+            const total = hrs * 3600 + mins * 60 + secs;
+
+            if (total <= 0) {
+                showToast('Enter at least 1 second');
+                return;
+            }
+            setCustomTimerSeconds(total, true);
+        }
+
+        function updateDisplay(animate = true) {
+            let flipped = false;
+
+            if (state.mode === 'clock') {
+                const now = new Date();
+                const rawH = clamp(now.getHours(), 0, 23);
+                const mins = clamp(now.getMinutes(), 0, 59);
+                const secs = clamp(now.getSeconds(), 0, 59);
+
+                if (!state.is24Hour) {
+                    dom.ampmBadge.textContent = rawH >= 12 ? 'PM' : 'AM';
+                    dom.ampmBadge.classList.remove('hidden');
+                    const h12 = clamp(rawH % 12 || 12, 1, 12);
+                    if (units.u1.setValue(String(h12), animate)) flipped = true;
+                } else {
+                    dom.ampmBadge.classList.add('hidden');
+                    if (units.u1.setValue(pad2(rawH), animate)) flipped = true;
+                }
+
+                if (units.u2.setValue(pad2(mins), animate)) flipped = true;
+
+                if (state.showSeconds) {
+                    dom.unit3.classList.remove('hidden');
+                    dom.clockStage.classList.add('has-seconds');
+                    if (units.u3.setValue(pad2(secs), animate)) flipped = true;
+                } else {
+                    dom.unit3.classList.add('hidden');
+                    dom.clockStage.classList.remove('has-seconds');
+                }
+            } else if (state.mode === 'timer') {
+                dom.ampmBadge.classList.add('hidden');
+                const safeSec = clamp(state.timerRemainingSec, 0, MAX_TIMER_SECONDS);
+                const useThreeCards = state.showSeconds || safeSec >= 3600 || state.timerInitialSec >= 3600;
+
+                if (useThreeCards) {
+                    dom.unit3.classList.remove('hidden');
+                    dom.clockStage.classList.add('has-seconds');
+
+                    const hrs = clamp(Math.floor(safeSec / 3600), 0, 99);
+                    const mins = clamp(Math.floor((safeSec % 3600) / 60), 0, 59);
+                    const secs = clamp(safeSec % 60, 0, 59);
+
+                    if (units.u1.setValue(pad2(hrs), animate)) flipped = true;
+                    if (units.u2.setValue(pad2(mins), animate)) flipped = true;
+                    if (units.u3.setValue(pad2(secs), animate)) flipped = true;
+                } else {
+                    dom.unit3.classList.add('hidden');
+                    dom.clockStage.classList.remove('has-seconds');
+
+                    const mins = clamp(Math.floor(safeSec / 60), 0, 99);
+                    const secs = clamp(safeSec % 60, 0, 59);
+
+                    if (units.u1.setValue(pad2(mins), animate)) flipped = true;
+                    if (units.u2.setValue(pad2(secs), animate)) flipped = true;
+                }
+            } else if (state.mode === 'stopwatch') {
+                dom.ampmBadge.classList.add('hidden');
+                const totalSec = clamp(Math.floor(state.swElapsedMs / 1000), 0, 359999);
+
+                if (state.showSeconds) {
+                    dom.unit3.classList.remove('hidden');
+                    dom.clockStage.classList.add('has-seconds');
+
+                    const hrs = clamp(Math.floor(totalSec / 3600), 0, 99);
+                    const mins = clamp(Math.floor((totalSec % 3600) / 60), 0, 59);
+                    const secs = clamp(totalSec % 60, 0, 59);
+
+                    if (units.u1.setValue(pad2(hrs), animate)) flipped = true;
+                    if (units.u2.setValue(pad2(mins), animate)) flipped = true;
+                    if (units.u3.setValue(pad2(secs), animate)) flipped = true;
+                } else {
+                    dom.unit3.classList.add('hidden');
+                    dom.clockStage.classList.remove('has-seconds');
+
+                    const mins = clamp(Math.floor(totalSec / 60), 0, 99);
+                    const secs = clamp(totalSec % 60, 0, 59);
+
+                    if (units.u1.setValue(pad2(mins), animate)) flipped = true;
+                    if (units.u2.setValue(pad2(secs), animate)) flipped = true;
+                }
+            }
+
+            if (flipped && animate) {
+                soundEngine.playFlipClick();
+            }
+        }
+
+        function requestNotificationPermissionOnce() {
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission().catch(() => {});
+            }
+        }
+
+        function notifyTimerDone(title, body) {
+            if ('Notification' in window && Notification.permission === 'granted') {
+                try {
+                    new Notification(title, { body });
+                } catch (_) {}
+            }
+        }
+
+        function handleTimerCompleted() {
+            state.timerRunning = false;
+            state.timerRemainingSec = 0;
+            updateDisplay(true);
+            updatePlayPauseIcons();
+            soundEngine.playCompletionChime();
+
+            if (state.pomoStage === 'focus') {
+                state.pomoCompletedToday += 1;
+                safeStorage.set('chronoflap_pomo_stats', { date: todayKey, count: state.pomoCompletedToday });
+                updatePomoUI();
+                notifyTimerDone('Focus Session Complete!', 'Great job! Time for a short break.');
+
+                if (state.pomoAutoCycle) {
+                    const nextStage = state.pomoCompletedToday % 4 === 0 ? 'long' : 'short';
+                    showToast(`Focus Done! Auto-starting ${nextStage === 'long' ? '15m Long' : '5m Short'} Break`);
+                    setTimeout(() => setPomodoroStage(nextStage, true), 1200);
+                } else {
+                    showToast('Focus Session Complete!');
+                }
+            } else {
+                notifyTimerDone('Timer Finished!', 'Ready for your next focus session.');
+                if (state.pomoAutoCycle && (state.pomoStage === 'short' || state.pomoStage === 'long')) {
+                    showToast('Break Over! Auto-starting 25m Focus');
+                    setTimeout(() => setPomodoroStage('focus', true), 1200);
+                } else {
+                    showToast('Countdown Finished!');
+                }
+            }
+        }
+
+        /* =====================================================================
+           MAIN ANIMATION & PRECISION TIMER LOOP
+           ===================================================================== */
+        let oledTimer = 0;
+        function tick(now) {
+            if (state.mode === 'clock') {
+                updateDisplay(true);
+            } else if (state.mode === 'timer' && state.timerRunning) {
+                if (state.timerLastTick === null) state.timerLastTick = now;
+                const deltaSec = (now - state.timerLastTick) / 1000;
+                if (deltaSec >= 0.25) {
+                    state.timerRemainingSec -= deltaSec;
+                    state.timerLastTick = now;
+                    if (state.timerRemainingSec <= 0) {
+                        handleTimerCompleted();
+                    } else {
+                        updateDisplay(true);
+                    }
+                }
+            } else if (state.mode === 'stopwatch' && state.swRunning) {
+                if (state.swLastTick === null) state.swLastTick = now;
+                const deltaMs = now - state.swLastTick;
+                state.swElapsedMs += deltaMs;
+                state.swLastTick = now;
+                updateDisplay(true);
+            }
+
+            // Subtle OLED burn-in pixel shift every 45 seconds when enabled
+            if (state.oledShift && now - oledTimer > 45000) {
+                oledTimer = now;
+                const rx = Math.round((Math.random() - 0.5) * 8);
+                const ry = Math.round((Math.random() - 0.5) * 8);
+                document.documentElement.style.setProperty('--oled-offset-x', `${rx}px`);
+                document.documentElement.style.setProperty('--oled-offset-y', `${ry}px`);
+            }
+
+            requestAnimationFrame(tick);
+        }
+
+        /* =====================================================================
+           UI MODE, POPOVER & CONTROL BINDINGS
+           ===================================================================== */
+        function setActivePopover(name) {
+            state.activePopover = state.activePopover === name ? null : name;
+            dom.themesPopover.classList.toggle('hidden', state.activePopover !== 'themes');
+            dom.settingsPopover.classList.toggle('hidden', state.activePopover !== 'settings');
+            dom.helpPopover.classList.toggle('hidden', state.activePopover !== 'help');
+
+            document.querySelectorAll('.btn-themes-toggle').forEach(b => b.classList.toggle('is-active', state.activePopover === 'themes'));
+            document.querySelectorAll('.btn-settings-toggle').forEach(b => b.classList.toggle('is-active', state.activePopover === 'settings'));
+            document.querySelectorAll('.btn-help-toggle').forEach(b => b.classList.toggle('is-active', state.activePopover === 'help'));
+        }
+
+        function setMode(newMode, skipToast = false) {
+            state.mode = newMode;
+            setActivePopover(null);
+
+            dom.controlsClock.classList.toggle('hidden', newMode !== 'clock');
+            dom.controlsClock.classList.toggle('flex', newMode === 'clock');
+
+            dom.controlsTimer.classList.toggle('hidden', newMode !== 'timer');
+            dom.controlsTimer.classList.toggle('flex', newMode === 'timer');
+
+            dom.controlsStopwatch.classList.toggle('hidden', newMode !== 'stopwatch');
+            dom.controlsStopwatch.classList.toggle('flex', newMode === 'stopwatch');
+
+            dom.btnModeClock.classList.toggle('is-active', newMode === 'clock');
+            dom.btnModeTimer.classList.toggle('is-active', newMode === 'timer');
+            dom.btnModeStopwatch.classList.toggle('is-active', newMode === 'stopwatch');
+
+            dom.lapDrawer.classList.toggle('hidden', newMode !== 'stopwatch' || state.swLaps.length === 0);
+            updatePomoUI();
+
+            // Snap cards cleanly to avoid ghost transitions across modes
+            units.u1.cancelAndSnap(null);
+            units.u2.cancelAndSnap(null);
+            units.u3.cancelAndSnap(null);
+            updateDisplay(false);
+
+            if (!skipToast) {
+                const labels = { clock: 'Clock Mode', timer: 'Focus & Countdown Timer', stopwatch: 'Stopwatch Mode' };
+                showToast(labels[newMode]);
+            }
+        }
+
+        function updatePlayPauseIcons() {
+            const timerPlayBtn = document.getElementById('btn-timer-play');
+            timerPlayBtn.querySelector('.icon-play').classList.toggle('hidden', state.timerRunning);
+            timerPlayBtn.querySelector('.icon-pause').classList.toggle('hidden', !state.timerRunning);
+
+            const swPlayBtn = document.getElementById('btn-sw-play');
+            swPlayBtn.querySelector('.icon-play').classList.toggle('hidden', state.swRunning);
+            swPlayBtn.querySelector('.icon-pause').classList.toggle('hidden', !state.swRunning);
+        }
+
+        function syncTimerSliderRange() {
+            const maxMins = state.showSeconds ? 180 : 60;
+            dom.timerDurationSlider.max = maxMins;
+            const labels = state.showSeconds ? [1, 45, 90, 135, 180] : [1, 15, 25, 45, 60];
+            dom.timerPresetLbls.forEach((lbl, idx) => {
+                const val = labels[idx];
+                lbl.dataset.mins = val;
+                lbl.textContent = pad2(val);
+                const isMatch = state.timerInitialSec === val * 60;
+                lbl.classList.toggle('opacity-100', isMatch);
+                lbl.classList.toggle('opacity-65', !isMatch);
+            });
+        }
+
+        function setTimerDuration(mins, markCustom = false) {
+            const maxMins = state.showSeconds ? 180 : 60;
+            const clamped = clamp(mins, 1, maxMins);
+            const totalSec = clamped * 60;
+            state.timerMinutes = clamped;
+            state.timerInitialSec = totalSec;
+            state.timerRemainingSec = totalSec;
+            state.timerRunning = false;
+            state.timerLastTick = null;
+            dom.timerDurationSlider.value = clamped;
+
+            if (markCustom) {
+                state.pomoStage = clamped === 25 ? 'focus' : clamped === 5 ? 'short' : clamped === 15 ? 'long' : 'custom';
+                updatePomoUI();
+            }
+
+            dom.timerPresetLbls.forEach(lbl => {
+                const isMatch = Number(lbl.dataset.mins) === clamped;
+                lbl.classList.toggle('opacity-100', isMatch);
+                lbl.classList.toggle('opacity-65', !isMatch);
+            });
+
+            updatePlayPauseIcons();
+            units.u1.cancelAndSnap(null);
+            units.u2.cancelAndSnap(null);
+            units.u3.cancelAndSnap(null);
+            updateDisplay(false);
+        }
+
+        function toggleSecMode() {
+            state.showSeconds = !state.showSeconds;
+            safeStorage.set('chronoflap_sec', state.showSeconds);
+
+            document.querySelectorAll('.btn-sec-toggle').forEach(btn => {
+                btn.classList.toggle('is-active', state.showSeconds);
+            });
+
+            syncTimerSliderRange();
+            units.u1.cancelAndSnap(null);
+            units.u2.cancelAndSnap(null);
+            units.u3.cancelAndSnap(null);
+            updateDisplay(false);
+
+            showToast(state.showSeconds ? '3-Card Mode ON (HH:MM:SS)' : '2-Card Mode ON');
+        }
+
+        function updateFormatUI() {
+            dom.formatKnob.style.transform = state.is24Hour ? 'translateX(20px)' : 'translateX(0px)';
+            dom.lbl12h.style.color = !state.is24Hour ? 'var(--accent)' : 'var(--text-ui)';
+            dom.lbl12h.style.opacity = !state.is24Hour ? '1' : '0.45';
+            dom.lbl24h.style.color = state.is24Hour ? 'var(--accent)' : 'var(--text-ui)';
+            dom.lbl24h.style.opacity = state.is24Hour ? '1' : '0.45';
+        }
+
+        function toggleActiveTimerOrStopwatch() {
+            wakeLockManager.request();
+            if (state.mode === 'timer') {
+                requestNotificationPermissionOnce();
+                if (state.timerRemainingSec <= 0) {
+                    state.timerRemainingSec = state.timerInitialSec;
+                }
+                state.timerRunning = !state.timerRunning;
+                state.timerLastTick = state.timerRunning ? performance.now() : null;
+                updatePlayPauseIcons();
+                showToast(state.timerRunning ? 'Timer Started' : 'Timer Paused');
+            } else if (state.mode === 'stopwatch') {
+                state.swRunning = !state.swRunning;
+                state.swLastTick = state.swRunning ? performance.now() : null;
+                updatePlayPauseIcons();
+                showToast(state.swRunning ? 'Stopwatch Started' : 'Stopwatch Paused');
+            }
+        }
+
+        function resetActiveTimerOrStopwatch() {
+            if (state.mode === 'timer') {
+                state.timerRunning = false;
+                state.timerLastTick = null;
+                state.timerRemainingSec = state.timerInitialSec;
+                updatePlayPauseIcons();
+                units.u1.cancelAndSnap(null);
+                units.u2.cancelAndSnap(null);
+                units.u3.cancelAndSnap(null);
+                updateDisplay(false);
+                showToast('Timer Reset');
+            } else if (state.mode === 'stopwatch') {
+                state.swRunning = false;
+                state.swLastTick = null;
+                state.swElapsedMs = 0;
+                state.swLaps = [];
+                renderLapList();
+                updatePlayPauseIcons();
+                units.u1.cancelAndSnap(null);
+                units.u2.cancelAndSnap(null);
+                units.u3.cancelAndSnap(null);
+                updateDisplay(false);
+                showToast('Stopwatch Reset');
+            }
+        }
+
+        function recordStopwatchLap() {
+            const totalSec = Math.floor(state.swElapsedMs / 1000);
+            const hrs = Math.floor(totalSec / 3600);
+            const mins = Math.floor((totalSec % 3600) / 60);
+            const secs = totalSec % 60;
+            const cs = Math.floor((state.swElapsedMs % 1000) / 10);
+
+            const formatted = hrs > 0
+                ? `${pad2(hrs)}:${pad2(mins)}:${pad2(secs)}.${pad2(cs)}`
+                : `${pad2(mins)}:${pad2(secs)}.${pad2(cs)}`;
+
+            state.swLaps.unshift({ idx: state.swLaps.length + 1, time: formatted });
+            renderLapList();
+            showToast(`Lap ${state.swLaps.length}: ${formatted}`);
+        }
+
+        function renderLapList() {
+            if (state.swLaps.length === 0 || state.mode !== 'stopwatch') {
+                dom.lapDrawer.classList.add('hidden');
+                return;
+            }
+            dom.lapDrawer.classList.remove('hidden');
+            dom.lapList.innerHTML = state.swLaps.map(lap => `
+                <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-white/5">
+                    <span class="opacity-65">#${pad2(lap.idx)}</span>
+                    <span class="font-bold" style="color: var(--accent);">${lap.time}</span>
+                </div>
+            `).join('');
+        }
+
+        /* =====================================================================
+           AUTO-HIDING HUD & EVENT LISTENERS
+           ===================================================================== */
+        let idleTimer = null;
+        function scheduleAutoHide() {
+            clearTimeout(idleTimer);
+            idleTimer = setTimeout(() => {
+                if (!state.activePopover && !state.customModalOpen && document.activeElement !== dom.inputDeskLabel) {
+                    document.body.classList.add('ui-hidden');
+                }
+            }, 3500);
+        }
+
+        function wakeUI() {
+            document.body.classList.remove('ui-hidden');
+            scheduleAutoHide();
+        }
+
+        dom.clockStage.addEventListener('click', () => {
+            wakeLockManager.request();
+            if (state.mode === 'timer' && !state.timerRunning && !document.body.classList.contains('ui-hidden') && !state.activePopover) {
+                openCustomTimerModal();
+                return;
+            }
+            if (document.body.classList.contains('ui-hidden')) {
+                wakeUI();
+            } else if (!state.activePopover) {
+                clearTimeout(idleTimer);
+                document.body.classList.add('ui-hidden');
+            } else {
+                setActivePopover(null);
+                scheduleAutoHide();
+            }
+        });
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {
+                    showToast('Fullscreen blocked by iframe');
+                });
+            } else {
+                document.exitFullscreen().catch(() => {});
+            }
+        }
+
+        // Mode Switcher Buttons
+        dom.btnModeClock.addEventListener('click', () => setMode('clock'));
+        dom.btnModeTimer.addEventListener('click', () => setMode('timer'));
+        dom.btnModeStopwatch.addEventListener('click', () => setMode('stopwatch'));
+
+        // Dark / Soft Ivory Light Surface Toggle
+        document.getElementById('btn-surface-toggle').addEventListener('click', () => {
+            state.presetId = null;
+            state.surface = state.surface === 'dark' ? 'light' : 'dark';
+            safeStorage.set('chronoflap_preset', null);
+            safeStorage.set('chronoflap_surface', state.surface);
+            applyTheme();
+            showToast(state.surface === 'light' ? 'Soft Ivory Light Surface' : 'Deep Dark Surface');
+        });
+
+        // HUD Open/Close Toggle
+        dom.btnHudToggle.addEventListener('click', () => {
+            state.hudOpen = !state.hudOpen;
+            dom.centerHud.classList.toggle('hidden', !state.hudOpen);
+            dom.iconHudOpen.classList.toggle('hidden', state.hudOpen);
+            dom.iconHudClose.classList.toggle('hidden', !state.hudOpen);
+        });
+
+        // Minimal Mode Toggle
+        dom.btnMinimalToggle.addEventListener('click', () => {
+            state.minimalMode = !state.minimalMode;
+            dom.btnMinimalToggle.classList.toggle('is-active', state.minimalMode);
+            if (state.minimalMode) {
+                setActivePopover(null);
+                document.body.classList.add('ui-hidden');
+            } else {
+                wakeUI();
+            }
+        });
+
+        // Scale Sliders Sync
+        dom.scaleSliders.forEach(slider => {
+            slider.value = state.scale;
+            slider.addEventListener('input', (e) => {
+                state.scale = clamp(e.target.value, 0.65, 1);
+                document.documentElement.style.setProperty('--card-scale', state.scale);
+                dom.scaleSliders.forEach(s => { s.value = state.scale; });
+                safeStorage.set('chronoflap_scale', state.scale);
+            });
+        });
+
+        // 12H / 24H Toggle
+        function toggle1224() {
+            state.is24Hour = !state.is24Hour;
+            safeStorage.set('chronoflap_24h', state.is24Hour);
+            updateFormatUI();
+            units.u1.cancelAndSnap(null);
+            updateDisplay(false);
+            showToast(state.is24Hour ? '24-Hour Format' : '12-Hour Format');
+        }
+        dom.btnFormatToggle.addEventListener('click', toggle1224);
+        dom.lbl12h.addEventListener('click', () => { if (state.is24Hour) toggle1224(); });
+        dom.lbl24h.addEventListener('click', () => { if (!state.is24Hour) toggle1224(); });
+
+        // SEC (3-Card HH:MM:SS) Buttons
+        document.querySelectorAll('.btn-sec-toggle').forEach(btn => {
+            btn.classList.toggle('is-active', state.showSeconds);
+            btn.addEventListener('click', toggleSecMode);
+        });
+
+        // Sound Flip Click Toggle
+        document.querySelectorAll('.btn-sound-toggle').forEach(btn => {
+            btn.classList.toggle('is-active', soundEngine.soundEnabled);
+            btn.addEventListener('click', () => {
+                soundEngine.soundEnabled = !soundEngine.soundEnabled;
+                safeStorage.set('chronoflap_sound', soundEngine.soundEnabled);
+                document.querySelectorAll('.btn-sound-toggle').forEach(b => b.classList.toggle('is-active', soundEngine.soundEnabled));
+                if (soundEngine.soundEnabled) soundEngine.playFlipClick();
+                showToast(soundEngine.soundEnabled ? 'Mechanical Click ON' : 'Sound Muted');
+            });
+        });
+
+        // Wake Lock Toggle
+        dom.btnWakeLockToggle.addEventListener('click', () => {
+            const active = wakeLockManager.toggle();
+            dom.btnWakeLockToggle.classList.toggle('is-active', active);
+            document.getElementById('wakelock-dot').classList.toggle('hidden', !active);
+            showToast(active ? 'Screen Wake Lock ON' : 'Screen Wake Lock OFF');
+        });
+
+        // Popovers: Themes, Settings, Help
+        document.querySelectorAll('.btn-themes-toggle').forEach(btn => {
+            btn.addEventListener('click', () => setActivePopover('themes'));
+        });
+        document.querySelectorAll('.btn-settings-toggle').forEach(btn => {
+            btn.addEventListener('click', () => setActivePopover('settings'));
+        });
+        document.querySelectorAll('.btn-help-toggle').forEach(btn => {
+            btn.addEventListener('click', () => setActivePopover('help'));
+        });
+        document.getElementById('btn-close-settings').addEventListener('click', () => setActivePopover(null));
+        document.getElementById('btn-close-help').addEventListener('click', () => setActivePopover(null));
+
+        // Classic Presets
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.presetId = btn.dataset.preset;
+                safeStorage.set('chronoflap_preset', state.presetId);
+                applyTheme();
+                showToast(`Preset: ${CLASSIC_PRESETS[state.presetId].name}`);
+            });
+        });
+
+        // Desk Banner Label, Night Dimmer, OLED Shift & URL Copy
+        dom.inputDeskLabel.value = state.deskLabel;
+        function syncDeskLabel() {
+            const clean = dom.inputDeskLabel.value.trim();
+            state.deskLabel = clean;
+            safeStorage.set('chronoflap_label', clean);
+            dom.deskLabelBanner.textContent = clean;
+            dom.deskLabelBanner.classList.toggle('hidden', !clean);
+        }
+        dom.inputDeskLabel.addEventListener('input', syncDeskLabel);
+
+        dom.brightnessSlider.value = state.brightness;
+        dom.brightnessValLbl.textContent = `${Math.round(state.brightness * 100)}%`;
+        dom.brightnessSlider.addEventListener('input', (e) => {
+            state.brightness = clamp(e.target.value, 0.3, 1);
+            document.documentElement.style.setProperty('--stage-brightness', state.brightness);
+            dom.brightnessValLbl.textContent = `${Math.round(state.brightness * 100)}%`;
+            safeStorage.set('chronoflap_brightness', state.brightness);
+        });
+
+        function syncOledButton() {
+            dom.btnOledShift.textContent = state.oledShift ? 'OLED Shift: ON' : 'OLED Shift: OFF';
+            dom.btnOledShift.classList.toggle('is-active', state.oledShift);
+            if (!state.oledShift) {
+                document.documentElement.style.setProperty('--oled-offset-x', '0px');
+                document.documentElement.style.setProperty('--oled-offset-y', '0px');
+            }
+        }
+        dom.btnOledShift.addEventListener('click', () => {
+            state.oledShift = !state.oledShift;
+            safeStorage.set('chronoflap_oled_shift', state.oledShift);
+            syncOledButton();
+            showToast(state.oledShift ? 'OLED Burn-in Shift ON' : 'OLED Shift OFF');
+        });
+
+        dom.btnCopyShareUrl.addEventListener('click', copyShareableSetupUrl);
+        document.querySelectorAll('.btn-copy-quick').forEach(btn => btn.addEventListener('click', copyShareableSetupUrl));
+
+        // Pomodoro Stage Chips & Auto-Cycle
+        dom.pomoStageBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const stage = btn.dataset.pomoStage;
+                if (stage === 'custom') {
+                    openCustomTimerModal();
+                    return;
+                }
+                setPomodoroStage(stage, false);
+                showToast(`Pomodoro: ${btn.textContent.trim()}`);
+            });
+        });
+
+        // Custom Countdown Duration Modal Controls
+        document.getElementById('btn-close-custom-modal').addEventListener('click', closeCustomTimerModal);
+        document.getElementById('btn-cancel-custom-timer').addEventListener('click', closeCustomTimerModal);
+        document.getElementById('btn-apply-custom-timer').addEventListener('click', applyCustomTimerFromInputs);
+
+        dom.customTimerModal.addEventListener('click', (e) => {
+            if (e.target === dom.customTimerModal) {
+                closeCustomTimerModal();
+            }
+        });
+
+        document.querySelectorAll('.stepper-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const field = btn.dataset.stepper;
+                const delta = Number(btn.dataset.delta);
+                if (field === 'hours') {
+                    const curr = parseInt(dom.inputCustomHours.value, 10) || 0;
+                    dom.inputCustomHours.value = (curr + delta + 100) % 100;
+                } else if (field === 'minutes') {
+                    const curr = parseInt(dom.inputCustomMinutes.value, 10) || 0;
+                    dom.inputCustomMinutes.value = (curr + delta + 60) % 60;
+                } else if (field === 'seconds') {
+                    const curr = parseInt(dom.inputCustomSeconds.value, 10) || 0;
+                    dom.inputCustomSeconds.value = (curr + delta + 60) % 60;
+                }
+            });
+        });
+
+        document.querySelectorAll('.quick-add-chip').forEach(chip => {
+            chip.addEventListener('click', () => {
+                const addSec = Number(chip.dataset.addSec) || 0;
+                const currHrs = clamp(parseInt(dom.inputCustomHours.value, 10) || 0, 0, 99);
+                const currMins = clamp(parseInt(dom.inputCustomMinutes.value, 10) || 0, 0, 59);
+                const currSecs = clamp(parseInt(dom.inputCustomSeconds.value, 10) || 0, 0, 59);
+                const nextTotal = clamp(currHrs * 3600 + currMins * 60 + currSecs + addSec, 1, MAX_TIMER_SECONDS);
+
+                dom.inputCustomHours.value = Math.floor(nextTotal / 3600);
+                dom.inputCustomMinutes.value = Math.floor((nextTotal % 3600) / 60);
+                dom.inputCustomSeconds.value = nextTotal % 60;
+            });
+        });
+
+        document.getElementById('btn-custom-zero').addEventListener('click', () => {
+            dom.inputCustomHours.value = 0;
+            dom.inputCustomMinutes.value = 0;
+            dom.inputCustomSeconds.value = 0;
+        });
+
+        [dom.inputCustomHours, dom.inputCustomMinutes, dom.inputCustomSeconds].forEach(inp => {
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    applyCustomTimerFromInputs();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    closeCustomTimerModal();
+                }
+            });
+        });
+
+        dom.btnPomoAutoCycle.addEventListener('click', () => {
+            state.pomoAutoCycle = !state.pomoAutoCycle;
+            safeStorage.set('chronoflap_pomo_auto', state.pomoAutoCycle);
+            updatePomoUI();
+            showToast(state.pomoAutoCycle ? 'Pomodoro Auto-Cycle ON' : 'Pomodoro Auto-Cycle OFF');
+        });
+
+        // Timer Duration Slider & Preset Labels
+        dom.timerDurationSlider.addEventListener('input', (e) => {
+            setTimerDuration(Number(e.target.value), true);
+        });
+        dom.timerPresetLbls.forEach(lbl => {
+            lbl.addEventListener('click', () => {
+                setTimerDuration(Number(lbl.dataset.mins), true);
+            });
+        });
+
+        // Timer & Stopwatch Action Buttons
+        document.getElementById('btn-timer-play').addEventListener('click', toggleActiveTimerOrStopwatch);
+        document.getElementById('btn-timer-reset').addEventListener('click', resetActiveTimerOrStopwatch);
+        document.getElementById('btn-sw-play').addEventListener('click', toggleActiveTimerOrStopwatch);
+        document.getElementById('btn-sw-reset').addEventListener('click', resetActiveTimerOrStopwatch);
+        document.getElementById('btn-sw-lap').addEventListener('click', recordStopwatchLap);
+        document.getElementById('btn-clear-laps').addEventListener('click', () => {
+            state.swLaps = [];
+            renderLapList();
+        });
+
+        // Lo-Fi Focus Synth Mini-Player
+        document.querySelectorAll('.btn-lofi-toggle').forEach(btn => {
+            btn.addEventListener('click', () => {
+                dom.lofiMiniPlayer.classList.toggle('hidden');
+            });
+        });
+        document.getElementById('btn-close-lofi').addEventListener('click', () => {
+            dom.lofiMiniPlayer.classList.add('hidden');
+        });
+        dom.btnLofiPlay.addEventListener('click', () => {
+            const playing = soundEngine.toggleLofi();
+            dom.btnLofiPlay.textContent = playing ? 'Pause Synth' : 'Play Synth';
+            dom.lofiLiveDot.classList.toggle('bg-emerald-400', playing);
+            dom.lofiLiveDot.classList.toggle('bg-stone-500', !playing);
+            document.querySelectorAll('.btn-lofi-toggle').forEach(b => b.classList.toggle('is-active', playing));
+        });
+        dom.lofiVolSlider.addEventListener('input', (e) => {
+            soundEngine.setLofiVolume(Number(e.target.value));
+        });
+        dom.btnLofiRainToggle.addEventListener('click', () => {
+            const rainOn = soundEngine.toggleRain();
+            dom.btnLofiRainToggle.textContent = rainOn ? 'Rain: ON' : 'Rain: OFF';
+        });
+
+        // Fullscreen Buttons
+        document.querySelectorAll('.btn-fullscreen-toggle').forEach(btn => {
+            btn.addEventListener('click', toggleFullscreen);
+        });
+
+        // Wake HUD on pointer movement or touch
+        ['mousemove', 'touchstart'].forEach(evt => {
+            window.addEventListener(evt, () => {
+                if (!state.minimalMode) wakeUI();
+            }, { passive: true });
+        });
+
+        // Snap cards cleanly on tab visibility return & re-acquire Wake Lock
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                units.u1.cancelAndSnap(null);
+                units.u2.cancelAndSnap(null);
+                units.u3.cancelAndSnap(null);
+                updateDisplay(false);
+                wakeLockManager.request();
+            }
+        });
+
+        // Keyboard Shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (state.customModalOpen) {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    closeCustomTimerModal();
+                }
+                return;
+            }
+            if (e.target.tagName === 'INPUT') return;
+            wakeUI();
+
+            if (e.code === 'Space') {
+                if (state.mode === 'timer' || state.mode === 'stopwatch') {
+                    e.preventDefault();
+                    toggleActiveTimerOrStopwatch();
+                }
+            } else if (e.key === 'r' || e.key === 'R') {
+                resetActiveTimerOrStopwatch();
+            } else if (e.key === 's' || e.key === 'S') {
+                toggleSecMode();
+            } else if (e.key === 'f' || e.key === 'F') {
+                toggleFullscreen();
+            } else if (e.key === 'm' || e.key === 'M') {
+                document.querySelector('.btn-sound-toggle').click();
+            } else if (e.key === 'l' || e.key === 'L') {
+                document.getElementById('btn-surface-toggle').click();
+            }
+        });
+
+        /* =====================================================================
+           INITIALIZATION ON WINDOW LOAD
+           ===================================================================== */
+        window.onload = function () {
+            buildSwatchGrid();
+            applyTheme();
+            updateFormatUI();
+            syncDeskLabel();
+            syncOledButton();
+            document.documentElement.style.setProperty('--card-scale', state.scale);
+            document.documentElement.style.setProperty('--stage-brightness', state.brightness);
+            syncTimerSliderRange();
+            setCustomTimerSeconds(state.timerInitialSec, false);
+            setMode(state.mode, true);
+            wakeLockManager.request();
+            wakeUI();
+            requestAnimationFrame(tick);
+        };
+    </script>
 </body>
 </html>
